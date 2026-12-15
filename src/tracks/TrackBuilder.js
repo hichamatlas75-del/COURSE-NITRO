@@ -290,7 +290,7 @@ export class RaceTrack {
       normalScale: new THREE.Vector2(sp.wet ? 0.18 : 0.4, sp.wet ? 0.18 : 0.4),
       roughness: 1,
       metalness: 0,
-      envMapIntensity: sp.wet ? 0.75 : 0.5
+      envMapIntensity: sp.wet ? 0.38 : 0.45
     });
     // top surface (2 verts across), u across corridor, v along length
     const L = this.frames(-W);

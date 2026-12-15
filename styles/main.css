@@ -1,18 +1,24 @@
 /* ASPHALT ROYAL — Core AAA Gaming Design System */
 
+/* Fonts (SIL Open Font License, bundled for offline PWA) */
+@font-face { font-family: 'Rajdhani'; src: url('../assets/fonts/rajdhani-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Rajdhani'; src: url('../assets/fonts/rajdhani-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Rajdhani'; src: url('../assets/fonts/rajdhani-700.woff2') format('woff2'); font-weight: 700 900; font-display: swap; }
+@font-face { font-family: 'Teko'; src: url('../assets/fonts/teko-var.woff2') format('woff2'); font-weight: 300 700; font-display: swap; }
+
 :root {
-  --bg-deep: #07090f;
-  --bg-anthracite: #141822;
+  --bg-deep: #060708;
+  --bg-anthracite: #17191d;
   --bg-card: rgba(16, 20, 30, 0.82);
   --border-subtle: rgba(255, 255, 255, 0.12);
-  --racing-red: #e62429;
-  --nitro-orange: #ff6b00;
+  --racing-red: #e10600;
+  --nitro-orange: #ff7a00;
   --nitro-cyan: #00e5ff;
   --royal-gold: #f5c542;
   --text-bright: #f8fafc;
   --text-muted: #94a3b8;
-  --font-display: 'Impact', 'Arial Black', 'Segoe UI', system-ui, sans-serif;
-  --font-ui: 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-display: 'Teko', 'Impact', 'Arial Narrow', sans-serif;
+  --font-ui: 'Rajdhani', 'Segoe UI', system-ui, sans-serif;
 }
 
 *, *::before, *::after {

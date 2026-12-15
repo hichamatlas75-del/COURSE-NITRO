@@ -55,11 +55,11 @@ export function buildNevadaDesert(assetManager, sceneManager, physicsWorld) {
     tunnelLight: '#ffcf8f',
     kerbCurvature: 0.011,
     ramps: [
-      { t: 0.12, lateral: 0, type: 'flat', length: 16, width: 7, height: 3.0 },
-      { t: 0.27, lateral: 3, type: 'barrel', length: 17, width: 6.5, height: 3.3 },
-      { t: 0.52, lateral: -3, type: 'flat', length: 16, width: 6.5, height: 3.2 },
-      { t: 0.85, lateral: 0, type: 'barrel', length: 17, width: 7, height: 3.2 }
+      { t: 0.43, lateral: 0, type: 'flat', length: 16, width: 7, height: 3.0 },
+      { t: 0.95, lateral: -3, type: 'flat', length: 16, width: 6.5, height: 3.2 },
+      { t: 0.83, lateral: 0, type: 'barrel', length: 17, width: 7, height: 3.2 }
     ],
+    dustColor: 0xc98a60,
     pickups: 10,
     terrain: { colors: ['#b5643c', '#d08a5a', '#8c4a2c'], height: canyon, tile: 22, roughness: 0.96, margin: 600, resolution: 160, blend: 60, tunnelHill: true, noiseScale: 5 }
   }, { sceneManager, physicsWorld });

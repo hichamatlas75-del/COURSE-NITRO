@@ -395,6 +395,14 @@ export class VehicleController {
     } else {
       // Airborne: keep momentum, light air drag, small air steering
       r += (steerIn * 0.9 - r * 0.6) * h;
+      // Arcade air control: steering bends the flight path a little (not during scripted stunts)
+      if (!v.activeStunt || v.activeStunt.type !== '360 FLAT SPIN') {
+        const ang = r * h * 0.65;
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        const vx = v.velocity.x, vz = v.velocity.z;
+        v.velocity.x = vx * ca + vz * sa;
+        v.velocity.z = -vx * sa + vz * ca;
+      }
       v.velocity.x *= 1 - 0.02 * h;
       v.velocity.z *= 1 - 0.02 * h;
       v.isDrifting = false;

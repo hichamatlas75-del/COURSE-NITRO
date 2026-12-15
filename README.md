@@ -133,3 +133,15 @@ COURSE-NITRO/
 - **No sound at startup**: Browsers require a first click or key press before unlocking Web Audio; interact with any menu button to activate engine and SFX synthesis.
 - **Low FPS on older smartphones**: Open **SETTINGS** and switch Graphics Quality to **LOW** (disables shadows, caps pixel ratio at `1.0`, and limits particles).
 - **Resetting corrupted or old save data**: Open **SETTINGS → RESET PROGRESS** or clear `asphalt_royal_save_v1` in browser LocalStorage.
+
+---
+
+## 9. Crédits & licences
+
+- **Car Concept** (voiture « Falcon GT ») — Khronos glTF-Sample-Assets, © 2024 Darmstadt Graphics Group GmbH, modèle d'Eric Chadwick dérivé d'un modèle CC0 d'Unity Fan — **CC-BY 4.0** (https://creativecommons.org/licenses/by/4.0/).
+- **HDRI / ciels** — Poly Haven (https://polyhaven.com), **CC0** : `shanghai_bund`, `kloofendal_48d_partly_cloudy_puresky`, `qwantani_dusk_2_puresky`.
+- **Polices** Rajdhani & Teko — **SIL Open Font License 1.1**.
+- **three.js** r187 (MIT) et **Rapier** 0.21 (Apache-2.0), intégrés dans `vendor/`.
+- Les autres voitures, circuits, textures et sons sont générés par le code du jeu. Les marques, logos et enseignes sont fictifs.
+
+Rapport complet de la refonte 2.0 (architecture, tests, performances mesurées) : [`docs/03_RAPPORT_REFONTE.md`](docs/03_RAPPORT_REFONTE.md).

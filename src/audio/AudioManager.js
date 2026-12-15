@@ -71,69 +71,101 @@ export class AudioManager {
   }
 
   _setupContinuousLoops() {
-    // Dual oscillator supercar engine
-    this.engineFilter = this.ctx.createBiquadFilter();
-    this.engineFilter.type = 'lowpass';
-    this.engineFilter.frequency.value = 340;
-    this.engineFilter.Q.value = 3.2;
-
-    this.engineOsc1 = this.ctx.createOscillator();
-    this.engineOsc1.type = 'sawtooth';
-    this.engineOsc1.frequency.value = 65;
-
-    this.engineOsc2 = this.ctx.createOscillator();
-    this.engineOsc2.type = 'triangle';
-    this.engineOsc2.frequency.value = 130;
-
-    const osc2Gain = this.ctx.createGain();
-    osc2Gain.gain.value = 0.45;
-
-    this.engineOsc1.connect(this.engineFilter);
-    this.engineOsc2.connect(osc2Gain);
-    osc2Gain.connect(this.engineFilter);
-    this.engineFilter.connect(this.engineGain);
-
-    this.engineOsc1.start();
-    this.engineOsc2.start();
-
-    // Shared noise buffer for drift screech & nitro jet
+    const ctx = this.ctx;
     const noiseBuffer = this._createNoiseBuffer(2);
+    const noise = () => { const n = ctx.createBufferSource(); n.buffer = noiseBuffer; n.loop = true; n.start(); return n; };
 
-    // Drift screech loop
-    const driftNoise = this.ctx.createBufferSource();
-    driftNoise.buffer = noiseBuffer;
-    driftNoise.loop = true;
+    // ---- Engine: firing-frequency oscillator with a rich custom harmonic spectrum + sub octave + intake noise,
+    // soft-clipped for grit and low-passed by throttle/RPM (on-load bark vs off-load burble)
+    const harm = [0, 1, 0.62, 0.48, 0.33, 0.28, 0.16, 0.14, 0.09, 0.07, 0.05, 0.04];
+    const real = new Float32Array(harm.length), imag = new Float32Array(harm.map((a, i) => (i % 2 ? a : a * 0.8)));
+    const wave = ctx.createPeriodicWave(real, imag);
+    this.engineOsc1 = ctx.createOscillator();
+    this.engineOsc1.setPeriodicWave(wave);
+    this.engineOsc1.frequency.value = 60;
+    this.engineOsc2 = ctx.createOscillator(); // sub octave (crank rumble)
+    this.engineOsc2.type = 'triangle';
+    this.engineOsc2.frequency.value = 30;
+    this.engineOsc3 = ctx.createOscillator(); // slightly detuned layer (cylinder-to-cylinder roughness)
+    this.engineOsc3.setPeriodicWave(wave);
+    this.engineOsc3.frequency.value = 60.7;
+    const g1 = ctx.createGain(); g1.gain.value = 0.55;
+    const g2 = ctx.createGain(); g2.gain.value = 0.5;
+    const g3 = ctx.createGain(); g3.gain.value = 0.3;
+    this.engineShaper = ctx.createWaveShaper();
+    const curve = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) { const x = (i / 1023) * 2 - 1; curve[i] = Math.tanh(x * 2.2); }
+    this.engineShaper.curve = curve;
+    this.engineFilter = ctx.createBiquadFilter();
+    this.engineFilter.type = 'lowpass';
+    this.engineFilter.frequency.value = 600;
+    this.engineFilter.Q.value = 1.6;
+    this.engineOsc1.connect(g1); this.engineOsc2.connect(g2); this.engineOsc3.connect(g3);
+    g1.connect(this.engineShaper); g2.connect(this.engineShaper); g3.connect(this.engineShaper);
+    this.engineShaper.connect(this.engineFilter);
+    this.engineFilter.connect(this.engineGain);
+    // intake / induction noise follows RPM
+    this.intakeFilter = ctx.createBiquadFilter();
+    this.intakeFilter.type = 'bandpass';
+    this.intakeFilter.frequency.value = 800;
+    this.intakeFilter.Q.value = 0.9;
+    this.intakeGain = ctx.createGain();
+    this.intakeGain.gain.value = 0;
+    noise().connect(this.intakeFilter);
+    this.intakeFilter.connect(this.intakeGain);
+    this.intakeGain.connect(this.engineGain);
+    // turbo whistle
+    this.turboOsc = ctx.createOscillator();
+    this.turboOsc.type = 'sine';
+    this.turboOsc.frequency.value = 2400;
+    this.turboGain = ctx.createGain();
+    this.turboGain.gain.value = 0;
+    this.turboOsc.connect(this.turboGain);
+    this.turboGain.connect(this.engineGain);
+    [this.engineOsc1, this.engineOsc2, this.engineOsc3, this.turboOsc].forEach((o) => o.start());
 
-    const driftBandpass = this.ctx.createBiquadFilter();
-    driftBandpass.type = 'bandpass';
-    driftBandpass.frequency.value = 1450;
-    driftBandpass.Q.value = 5.5;
-
-    this.driftGain = this.ctx.createGain();
+    // ---- Tyres: squeal (band-passed noise with slow wobble)
+    const squealBp = ctx.createBiquadFilter();
+    squealBp.type = 'bandpass';
+    squealBp.frequency.value = 1350;
+    squealBp.Q.value = 7;
+    this.squealFilter = squealBp;
+    this.driftGain = ctx.createGain();
     this.driftGain.gain.value = 0;
-
-    driftNoise.connect(driftBandpass);
-    driftBandpass.connect(this.driftGain);
+    noise().connect(squealBp);
+    squealBp.connect(this.driftGain);
     this.driftGain.connect(this.sfxGain);
-    driftNoise.start();
 
-    // Nitro afterburner loop
-    const nitroNoise = this.ctx.createBufferSource();
-    nitroNoise.buffer = noiseBuffer;
-    nitroNoise.loop = true;
+    // ---- Wind / road rumble
+    this.windFilter = ctx.createBiquadFilter();
+    this.windFilter.type = 'lowpass';
+    this.windFilter.frequency.value = 400;
+    this.windGain = ctx.createGain();
+    this.windGain.gain.value = 0;
+    noise().connect(this.windFilter);
+    this.windFilter.connect(this.windGain);
+    this.windGain.connect(this.sfxGain);
 
-    this.nitroFilter = this.ctx.createBiquadFilter();
+    // ---- Brake hiss
+    this.brakeFilter = ctx.createBiquadFilter();
+    this.brakeFilter.type = 'highpass';
+    this.brakeFilter.frequency.value = 2500;
+    this.brakeGain = ctx.createGain();
+    this.brakeGain.gain.value = 0;
+    noise().connect(this.brakeFilter);
+    this.brakeFilter.connect(this.brakeGain);
+    this.brakeGain.connect(this.sfxGain);
+
+    // ---- Nitro jet
+    this.nitroFilter = ctx.createBiquadFilter();
     this.nitroFilter.type = 'bandpass';
     this.nitroFilter.frequency.value = 520;
     this.nitroFilter.Q.value = 1.2;
-
-    this.nitroGain = this.ctx.createGain();
+    this.nitroGain = ctx.createGain();
     this.nitroGain.gain.value = 0;
-
-    nitroNoise.connect(this.nitroFilter);
+    noise().connect(this.nitroFilter);
     this.nitroFilter.connect(this.nitroGain);
     this.nitroGain.connect(this.sfxGain);
-    nitroNoise.start();
   }
 
   setVolumes({ masterVolume, engineVolume, sfxVolume }) {
@@ -155,7 +187,7 @@ export class AudioManager {
     this.init();
     this.running = true;
     if (this.ctx && this.engineGain) {
-      this.engineGain.gain.setTargetAtTime(this.engineVolume * 0.16, this.ctx.currentTime, 0.12);
+      this.engineGain.gain.setTargetAtTime(this.engineVolume * 0.14, this.ctx.currentTime, 0.12);
     }
   }
 
@@ -163,49 +195,99 @@ export class AudioManager {
     this.running = false;
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
-    if (this.engineGain) this.engineGain.gain.setTargetAtTime(0, now, 0.08);
-    if (this.driftGain) this.driftGain.gain.setTargetAtTime(0, now, 0.06);
-    if (this.nitroGain) this.nitroGain.gain.setTargetAtTime(0, now, 0.06);
+    for (const g of [this.engineGain, this.driftGain, this.nitroGain, this.windGain, this.brakeGain]) if (g) g.gain.setTargetAtTime(0, now, 0.08);
   }
 
-  updateVehicleAudio({ speedKmh = 0, maxSpeedKmh = 350, throttle = 0, isDrifting = false, nitroState = 'NONE' }) {
+  /**
+   * Driven by the real drivetrain: rpm (idle..8200), gear, throttle, tyre slip, braking, airborne.
+   * Firing frequency of a V8: rpm / 60 × 4 pulses per revolution.
+   */
+  updateVehicleAudio({ speedKmh = 0, throttle = 0, isDrifting = false, nitroState = 'NONE', rpm = 900, gear = 0, tyreSlip = 0, isAirborne = false, isBraking = false }) {
     if (!this.ctx || !this.running) return;
     const now = this.ctx.currentTime;
-    const speedRatio = Math.min(1.25, Math.max(0, speedKmh / Math.max(120, maxSpeedKmh)));
+    const r = Math.min(1, Math.max(0, (rpm - 900) / 7300));
+    const fire = (rpm / 60) * 4;
+    const load = Math.max(throttle, nitroState !== 'NONE' ? 1 : 0);
+    if (this._ducked > now) return this._updateNonEngine(now, speedKmh, isDrifting, tyreSlip, isAirborne, isBraking, nitroState);
+    this.engineOsc1.frequency.setTargetAtTime(fire, now, 0.025);
+    this.engineOsc3.frequency.setTargetAtTime(fire * 1.012, now, 0.025);
+    this.engineOsc2.frequency.setTargetAtTime(fire / 2, now, 0.025);
+    this.engineFilter.frequency.setTargetAtTime(380 + r * 2600 * (0.45 + load * 0.55), now, 0.04);
+    this.engineGain.gain.setTargetAtTime(this.engineVolume * (0.1 + load * 0.1 + r * 0.06), now, 0.05);
+    this.intakeFilter.frequency.setTargetAtTime(500 + r * 2200, now, 0.05);
+    this.intakeGain.gain.setTargetAtTime(load * (0.05 + r * 0.12), now, 0.05);
+    this.turboOsc.frequency.setTargetAtTime(1800 + r * 2600, now, 0.15);
+    this.turboGain.gain.setTargetAtTime(load * r * 0.012, now, 0.25);
+    this._updateNonEngine(now, speedKmh, isDrifting, tyreSlip, isAirborne, isBraking, nitroState);
+  }
 
-    // Simulate 6-speed gear cadence
-    const gearFloat = speedRatio * 5.2;
-    const gearRpm = (gearFloat % 1) * 0.55 + speedRatio * 0.45;
-    const baseFreq = 58 + gearRpm * 165 + (nitroState !== 'NONE' ? 42 : 0);
+  _updateNonEngine(now, speedKmh, isDrifting, tyreSlip, isAirborne, isBraking, nitroState) {
+    const v = Math.min(1, speedKmh / 320);
+    const slip = isAirborne ? 0 : Math.max(isDrifting ? 0.75 : 0, tyreSlip);
+    const squeal = speedKmh > 30 && slip > 0.3 ? Math.min(0.2, (slip - 0.3) * 0.32) : 0;
+    this.driftGain.gain.setTargetAtTime(squeal, now, 0.06);
+    this.squealFilter.frequency.setTargetAtTime(1150 + Math.sin(now * 7) * 120 + slip * 300, now, 0.05);
+    this.windFilter.frequency.setTargetAtTime(250 + v * 1400, now, 0.2);
+    this.windGain.gain.setTargetAtTime(v * v * (isAirborne ? 0.16 : 0.1), now, 0.2);
+    this.brakeGain.gain.setTargetAtTime(isBraking && speedKmh > 40 && !isAirborne ? 0.03 * v + 0.01 : 0, now, 0.05);
+    const nitro = { NORMAL: [0.2, 550], PERFECT: [0.27, 780], ULTIMATE: [0.36, 1050] }[nitroState] || [0, 500];
+    this.nitroGain.gain.setTargetAtTime(nitro[0], now, 0.05);
+    this.nitroFilter.frequency.setTargetAtTime(nitro[1], now, 0.06);
+  }
 
-    this.engineOsc1.frequency.setTargetAtTime(baseFreq, now, 0.04);
-    this.engineOsc2.frequency.setTargetAtTime(baseFreq * 2.01, now, 0.04);
-    this.engineFilter.frequency.setTargetAtTime(280 + gearRpm * 1300 + throttle * 400, now, 0.05);
-    this.engineGain.gain.setTargetAtTime(
-      this.engineVolume * (0.11 + throttle * 0.08 + speedRatio * 0.06),
-      now,
-      0.06
-    );
+  /** Gear change: torque cut (engine dip) and, on upshifts at load, an exhaust crackle. */
+  playShift(dir = 'up', throttle = 1) {
+    if (!this.ctx || !this.running) return;
+    const now = this.ctx.currentTime;
+    this._ducked = now + 0.09;
+    this.engineGain.gain.cancelScheduledValues(now);
+    this.engineGain.gain.setTargetAtTime(this.engineVolume * 0.05, now, 0.015);
+    this.engineGain.gain.setTargetAtTime(this.engineVolume * 0.2, now + 0.1, 0.04);
+    if (dir === 'up' && throttle > 0.5) this._crackle(now + 0.02, 3);
+    if (dir === 'down') this._crackle(now, 2);
+  }
 
-    // Drift tire screech
-    const targetDrift = isDrifting && speedKmh > 45 ? Math.min(0.22, (speedKmh / 240) * 0.22) : 0;
-    this.driftGain.gain.setTargetAtTime(targetDrift, now, 0.05);
-
-    // Nitro roar
-    let targetNitro = 0;
-    let nitroFreq = 500;
-    if (nitroState === 'NORMAL') {
-      targetNitro = 0.22;
-      nitroFreq = 550;
-    } else if (nitroState === 'PERFECT') {
-      targetNitro = 0.30;
-      nitroFreq = 780;
-    } else if (nitroState === 'ULTIMATE') {
-      targetNitro = 0.40;
-      nitroFreq = 1050;
+  _crackle(t0, pops) {
+    for (let i = 0; i < pops; i++) {
+      const t = t0 + i * (0.035 + Math.random() * 0.03);
+      const src = this.ctx.createBufferSource();
+      src.buffer = this._popBuffer || (this._popBuffer = this._createNoiseBuffer(0.05));
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 300 + Math.random() * 500;
+      bp.Q.value = 1.5;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.35, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.045);
+      src.connect(bp); bp.connect(g); g.connect(this.sfxGain);
+      src.start(t); src.stop(t + 0.05);
     }
-    this.nitroGain.gain.setTargetAtTime(targetNitro, now, 0.05);
-    this.nitroFilter.frequency.setTargetAtTime(nitroFreq, now, 0.06);
+  }
+
+  /** Suspension thump + body rattle on landing. */
+  playLanding(impact = 0.5) {
+    if (!this.init() || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const k = Math.min(1, Math.max(0.2, impact));
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(95, now);
+    osc.frequency.exponentialRampToValueAtTime(38, now + 0.25);
+    g.gain.setValueAtTime(0.5 * k, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    osc.connect(g); g.connect(this.sfxGain);
+    osc.start(now); osc.stop(now + 0.32);
+    const src = this.ctx.createBufferSource();
+    src.buffer = this._popBuffer || (this._popBuffer = this._createNoiseBuffer(0.05));
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 900;
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.25 * k, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    src.connect(lp); lp.connect(ng); ng.connect(this.sfxGain);
+    src.start(now); src.stop(now + 0.13);
   }
 
   playNitroTrigger(level = 'NORMAL') {
@@ -232,21 +314,28 @@ export class AudioManager {
   playCollision(intensity = 0.6) {
     if (!this.init() || !this.ctx) return;
     const now = this.ctx.currentTime;
-    const clamped = Math.min(1, Math.max(0.15, intensity));
-
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(110, now);
-    osc.frequency.exponentialRampToValueAtTime(32, now + 0.18);
-
-    gain.gain.setValueAtTime(0.28 * clamped, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-
-    osc.connect(gain);
-    gain.connect(this.sfxGain);
-    osc.start(now);
-    osc.stop(now + 0.24);
+    const k = Math.min(1, Math.max(0.15, intensity));
+    const src = this.ctx.createBufferSource();
+    src.buffer = this._createNoiseBuffer(0.3);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(3200, now);
+    lp.frequency.exponentialRampToValueAtTime(300, now + 0.25);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.45 * k, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    src.connect(lp); lp.connect(g); g.connect(this.sfxGain);
+    src.start(now); src.stop(now + 0.3);
+    for (const f of [612, 1377]) { // inharmonic panel ring
+      const o = this.ctx.createOscillator();
+      const og = this.ctx.createGain();
+      o.type = 'sine';
+      o.frequency.value = f * (0.9 + Math.random() * 0.2);
+      og.gain.setValueAtTime(0.06 * k, now);
+      og.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+      o.connect(og); og.connect(this.sfxGain);
+      o.start(now); o.stop(now + 0.36);
+    }
   }
 
   playJump() {

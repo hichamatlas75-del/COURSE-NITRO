@@ -250,28 +250,82 @@
 }
 
 .hud-speedo {
-  text-align: right;
-  background: rgba(10, 14, 22, 0.76);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-right: 4px solid var(--racing-red);
-  padding: 10px 18px;
-  border-radius: 8px;
-  min-width: 132px;
+  position: relative;
+  width: clamp(150px, 19vw, 210px);
+  aspect-ratio: 1;
+  flex: none;
+}
+
+.speedo-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.speedo-bg { fill: rgba(8, 9, 11, 0.82); stroke: rgba(255, 255, 255, 0.1); stroke-width: 2; }
+.rpm-track { fill: none; stroke: rgba(255, 255, 255, 0.1); stroke-width: 10; stroke-linecap: butt; }
+.rpm-red { fill: none; stroke: rgba(225, 6, 0, 0.55); stroke-width: 10; }
+.rpm-arc { fill: none; stroke: url(#rpmGrad); stroke-width: 10; filter: drop-shadow(0 0 4px rgba(255, 122, 0, 0.6)); }
+.rpm-arc.redline { stroke: #ff2a1a; filter: drop-shadow(0 0 8px #ff2a1a); }
+.rpm-ticks line { stroke: rgba(255, 255, 255, 0.55); stroke-width: 2; }
+.rpm-ticks text { fill: rgba(255, 255, 255, 0.6); font: 600 13px var(--font-ui); text-anchor: middle; }
+
+.speedo-readout {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
 }
 
 .speed-num {
   font-family: var(--font-display);
-  font-style: italic;
-  font-size: clamp(2rem, 4.5vw, 3rem);
-  line-height: 0.95;
+  font-weight: 600;
+  font-size: clamp(2.6rem, 5.2vw, 3.7rem);
+  line-height: 0.8;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
 .speed-unit {
-  font-size: 0.68rem;
-  letter-spacing: 0.2em;
+  font-size: 0.7rem;
+  letter-spacing: 0.24em;
   color: var(--text-muted);
   font-weight: 700;
 }
+
+.speedo-gear {
+  position: absolute; left: 50%; bottom: 9%;
+  transform: translateX(-50%);
+  min-width: 34px; padding: 0 8px;
+  border: 2px solid var(--nitro-orange);
+  border-radius: 6px;
+  background: #0b0c0e;
+  text-align: center;
+  font: 600 1.5rem/1.15 var(--font-display);
+  color: var(--nitro-orange);
+}
+
+.speedo-rpm-label {
+  position: absolute; left: 50%; top: 30%;
+  transform: translateX(-50%);
+  font-size: 0.62rem; letter-spacing: 0.16em; color: var(--text-muted); font-weight: 700;
+  white-space: nowrap;
+}
+
+.nitro-mark {
+  position: absolute; top: -2px; bottom: -2px; width: 2px;
+  background: rgba(255, 255, 255, 0.75);
+}
+.nitro-mark.ultimate { background: #ff2a8a; box-shadow: 0 0 6px #ff2a8a; }
+
+.nitro-tiers {
+  display: flex; justify-content: space-between;
+  margin-top: 5px;
+  font-size: 0.62rem; font-weight: 700; letter-spacing: 0.18em;
+  color: rgba(255, 255, 255, 0.32);
+}
+.nitro-tiers span.on[data-tier="NORMAL"] { color: var(--nitro-orange); }
+.nitro-tiers span.on[data-tier="PERFECT"] { color: #29c6ff; text-shadow: 0 0 8px #29c6ff; }
+.nitro-tiers span.on[data-tier="ULTIMATE"] { color: #ff2a8a; text-shadow: 0 0 10px #ff2a8a; }
+
+.hud-drift-live { flex-wrap: wrap; gap: 4px 12px; }
+.drift-angle { flex-basis: 100%; height: 4px; background: rgba(255, 255, 255, 0.12); border-radius: 2px; overflow: hidden; }
+.drift-angle i { display: block; height: 100%; background: linear-gradient(90deg, var(--nitro-orange), var(--racing-red)); transform-origin: left; transform: scaleX(0); }
+
+#hud-minimap { border-radius: 50%; background: radial-gradient(circle, rgba(10, 11, 13, 0.82) 60%, rgba(10, 11, 13, 0.55)); border: 1px solid rgba(255, 255, 255, 0.14); }
 
 /* Finish Card */
 .finish-card {
@@ -485,8 +539,7 @@
     display: none;
   }
   .hud-speedo {
-    min-width: 96px;
-    padding: 6px 12px;
+    width: 118px;
   }
   .touch-controls {
     padding-bottom: max(58px, calc(env(safe-area-inset-bottom) + 48px));
@@ -502,11 +555,28 @@
     display: none;
   }
   .hud-speedo {
-    min-width: 92px;
-    padding: 6px 10px;
+    width: 110px;
   }
   .tilt-pill {
     font-size: 0.58rem;
     padding: 4px 8px;
   }
+}
+
+/* Touch layout (phones / tablets): pads on both sides, gauges centred between them, tilt banner under the top bar */
+body:has(.touch-controls) .hud-bottom {
+  justify-content: center;
+  align-items: flex-end;
+  gap: 10px;
+  margin: 0 max(150px, 21vw) 0 max(170px, 24vw);
+}
+body:has(.touch-controls) .hud-nitro-wrap { max-width: 300px; min-width: 120px; }
+body:has(.touch-controls) .hud-drift-meter { display: none; }
+body:has(.touch-controls) .tilt-status-bar { top: calc(max(8px, env(safe-area-inset-top)) + 66px); transform: translateX(-50%) scale(0.86); }
+@media (max-height: 430px) {
+  body:has(.touch-controls) .hud-speedo { width: 104px; }
+  body:has(.touch-controls) .speedo-rpm-label { display: none; }
+  body:has(.touch-controls) .speed-num { font-size: 2rem; }
+  body:has(.touch-controls) .speedo-gear { font-size: 1.1rem; min-width: 26px; bottom: 6%; }
+  body:has(.touch-controls) .nitro-tiers { font-size: 0.5rem; letter-spacing: 0.1em; }
 }

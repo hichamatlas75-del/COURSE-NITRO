@@ -47,9 +47,9 @@ export function buildTokyoNight(assetManager, sceneManager, physicsWorld) {
     groundY: -1.2,
     kerbCurvature: 0.009,
     ramps: [
-      { t: 0.135, lateral: -4.5, type: 'flat', length: 16, width: 6.5, height: 2.8 },
-      { t: 0.43, lateral: 4.2, type: 'barrel', length: 17, width: 6.5, height: 3.2 },
-      { t: 0.84, lateral: 0, type: 'flat', length: 16, width: 7.5, height: 3.0 }
+      { t: 0.05, lateral: -4.5, type: 'flat', length: 16, width: 6.5, height: 2.8 },
+      { t: 0.49, lateral: 4.2, type: 'barrel', length: 17, width: 6.5, height: 3.2 },
+      { t: 0.73, lateral: 0, type: 'flat', length: 16, width: 7.5, height: 3.0 }
     ],
     pickups: 10,
     terrain: { colors: ['#15171c', '#22252c', '#2d3038'], height: () => -1.2, tile: 18, roughness: 0.55, margin: 520, resolution: 90 }

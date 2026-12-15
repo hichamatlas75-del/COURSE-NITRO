@@ -52,8 +52,9 @@ export function buildDubaiHighway(assetManager, sceneManager, physicsWorld) {
       { t: 0.1, lateral: 5, type: 'flat', length: 16, width: 7, height: 3.0 },
       { t: 0.33, lateral: -5, type: 'barrel', length: 17, width: 7, height: 3.3 },
       { t: 0.62, lateral: 0, type: 'flat', length: 17, width: 8, height: 3.2 },
-      { t: 0.88, lateral: 5, type: 'barrel', length: 16, width: 7, height: 3.1 }
+      { t: 0.77, lateral: 5, type: 'barrel', length: 16, width: 7, height: 3.1 }
     ],
+    dustColor: 0xd9c29a,
     pickups: 12,
     terrain: { colors: ['#c9a06a', '#dcb987', '#b48a58'], height: dunes, tile: 20, roughness: 0.92, margin: 650, resolution: 140, blend: 35 }
   }, { sceneManager, physicsWorld });

@@ -75,10 +75,13 @@ export class RaceManager {
     const playerDetail = this.sceneManager.preset.carDetail === 'hi' ? 'hi' : 'lod';
 
     // Setup effects inside worldGroup
-    const maxParticles = this.sceneManager.preset.maxParticles || 160;
+    this._disposeEffects();
+    const maxParticles = this.sceneManager.preset.maxParticles || 900;
     this.particleManager = new ParticleManager(this.sceneManager.worldGroup, maxParticles);
+    this.particleManager.dustColor = this.track.spec?.dustColor || 0xb9b1a6;
     this.nitroEffects = new NitroEffects(this.particleManager);
-    this.driftEffects = new DriftEffects(this.particleManager, this.sceneManager.worldGroup);
+    this.driftEffects = new DriftEffects(this.particleManager, this.sceneManager.worldGroup, Math.round(maxParticles * 0.6));
+    if (this.track.spec?.smokeColor) this.driftEffects.smokeColor = this.track.spec.smokeColor;
 
     this.checkpointManager = new CheckpointManager(12);
     this.lapManager = new LapManager(totalLaps);
@@ -169,11 +172,17 @@ export class RaceManager {
     return false;
   }
 
+  _disposeEffects() {
+    if (this.particleManager) this.particleManager.dispose();
+    if (this.driftEffects) this.driftEffects.dispose();
+    this.particleManager = null;
+    this.driftEffects = null;
+  }
+
   stopRace() {
     this.state = 'IDLE';
     this.audioManager.stopEngine();
-    if (this.particleManager) this.particleManager.clear();
-    if (this.driftEffects) this.driftEffects.clear();
+    this._disposeEffects();
     this.sceneManager.setSpeedFX({});
     this._disposeVehicles();
     this.vehicles = [];
@@ -320,6 +329,8 @@ export class RaceManager {
       }
 
       // Update particles, audio & camera
+      const cam = this.cameraManager.camera;
+      this.particleManager.setViewport(this.sceneManager.renderer.domElement.height, cam ? cam.fov : 60);
       this.particleManager.update(clampedDt);
       const pv = this.playerVehicle;
       this.audioManager.updateVehicleAudio({
@@ -338,7 +349,7 @@ export class RaceManager {
       this.cameraManager.update(clampedDt, pv);
       this._updateSpeedFX(pv);
     } else if (this.state === 'FINISHED') {
-      this.particleManager.update(clampedDt);
+      if (this.particleManager) this.particleManager.update(clampedDt);
       this.cameraManager.update(clampedDt, this.playerVehicle);
     }
 
@@ -431,6 +442,10 @@ export class RaceManager {
     const pRank = rankings.find((r) => r.isPlayer)?.rank || 1;
     return {
       speedKmh: this.playerVehicle.speedKmh,
+      rpm: this.playerVehicle.rpm || 900,
+      gear: this.playerVehicle.gear || 0,
+      throttle: this.playerVehicle.throttle || 0,
+      driftAngle: this.playerVehicle.driftAngle || 0,
       rank: pRank,
       totalRacers: this.vehicles.length,
       lap: this.playerVehicle.lap,
@@ -448,6 +463,7 @@ export class RaceManager {
       minimapRacers: this.vehicles.map((v) => ({
         x: v.position.x,
         z: v.position.z,
+        yaw: v.yaw,
         isPlayer: v.isPlayer,
         eliminated: v.eliminated
       }))

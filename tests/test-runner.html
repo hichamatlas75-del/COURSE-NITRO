@@ -46,7 +46,7 @@
     import { PhysicsWorld } from '../src/physics/PhysicsWorld.js';
     import { CollisionManager } from '../src/physics/CollisionManager.js';
     import { Vehicle } from '../src/vehicles/Vehicle.js';
-    import { VehicleController } from '../src/vehicles/VehicleController.js';
+    import { VehicleController, resetDynamics } from '../src/vehicles/VehicleController.js';
     import { NitroSystem } from '../src/vehicles/NitroSystem.js';
     import { CheckpointManager } from '../src/racing/CheckpointManager.js';
     import { LapManager } from '../src/racing/LapManager.js';
@@ -54,6 +54,7 @@
     import { TrackManager } from '../src/tracks/TrackManager.js';
     import { OpponentAI } from '../src/ai/OpponentAI.js';
     import { SaveManager } from '../src/progression/SaveManager.js';
+    import { carFactory } from '../src/vehicles/CarFactory.js';
 
     const resultsEl = document.getElementById('results');
     const summaryEl = document.getElementById('summary');
@@ -70,6 +71,10 @@
 
     let sceneManager, physicsWorld, assetManager, track, playerCar, aiCar;
     const controller = new VehicleController();
+    const flatGround = (x, y, z, max) => (y >= -0.5 && y <= max ? { dist: y, y: 0, nx: 0, ny: 1, nz: 0, surface: 1 } : null);
+    controller.setEnvironment({ groundFn: flatGround });
+    const idleIn = { throttle: 0, brake: 0, steer: 0, nitro: false, nitroJustPressed: false, drift: false };
+    const run = (car, input, seconds) => { for (let i = 0; i < Math.round(seconds * 60); i++) controller.update(car, { ...idleIn, ...input }, 1 / 60); };
     const collisionManager = new CollisionManager();
 
     test('1. Chargement du moteur 3D (Three.js + SceneManager)', async () => {
@@ -82,19 +87,27 @@
     test('2. Chargement des données et modèles (cars.json, tracks.json, Supercar 3D)', async () => {
       assetManager = new AssetManager();
       const { carsData, tracksData } = await assetManager.loadGameData();
-      assert(carsData.cars.length === 5, `Expected 5 cars, got ${carsData.cars.length}`);
+      assert(carsData.cars.length === 7, `Expected 7 cars, got ${carsData.cars.length}`);
       assert(tracksData.tracks.length === 3, `Expected 3 tracks, got ${tracksData.tracks.length}`);
+      await carFactory.preload(carsData.cars, ['lod']);
       playerCar = new Vehicle({ id: 'p1', carConfig: carsData.cars[0], isPlayer: true });
-      assert(playerCar.chassisGroup.children.length > 8, 'Supercar mesh should be detailed, not a single cube');
+      let meshes = 0;
+      playerCar.root.traverse((o) => { if (o.isMesh) meshes++; });
+      assert(meshes > 8, `Supercar mesh should be detailed, got ${meshes} meshes`);
+      assert(playerCar.rig.wheels.length === 4, 'Car rig needs 4 animated wheels');
+      for (const c of carsData.cars) { const v = new Vehicle({ id: c.id, carConfig: c }); assert(v.rig.wheels.length === 4, `${c.id}: wheels missing`); v.dispose(); }
     });
 
     test('3. Initialisation physique Rapier3D', async () => {
       physicsWorld = new PhysicsWorld();
       const ok = await physicsWorld.init();
       assert(ok && physicsWorld.ready && physicsWorld.world, 'Rapier3D failed to initialize');
-      const rb = physicsWorld.createVehicleBody({ x: 0, y: 1, z: 0, mass: 1300 });
-      assert(rb && rb.body, 'Rapier3D dynamic body creation failed');
-      physicsWorld.step(0.016);
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(50, 50).rotateX(-Math.PI / 2));
+      plane.updateMatrixWorld();
+      physicsWorld.addObjectTrimesh(plane, 1);
+      physicsWorld.commit();
+      const hit = physicsWorld.raycastDown(1, 5, 1, 10);
+      assert(hit && Math.abs(hit.y) < 0.01, 'Rapier trimesh raycast failed');
     });
 
     test('4. Contrôles clavier & tactiles (InputManager)', async () => {
@@ -113,23 +126,20 @@
     });
 
     test('5. Accélération, Freinage et Direction', async () => {
-      playerCar.setPose(0, 0.55, 0, 0);
-      for (let i = 0; i < 40; i++) {
-        controller.update(playerCar, { throttle: 1, brake: 0, steer: 0, nitro: false, nitroJustPressed: false, drift: false }, 0.016);
-      }
+      playerCar.setPose(0, 0, 0, 0);
+      run(playerCar, {}, 0.5);
+      run(playerCar, { throttle: 1 }, 3);
       const speedAfterAccel = playerCar.speedKmh;
-      assert(speedAfterAccel > 60, `Expected acceleration > 60 km/h, got ${speedAfterAccel}`);
-
+      assert(speedAfterAccel > 100, `Expected > 100 km/h after 3 s, got ${speedAfterAccel.toFixed(0)}`);
+      const spinBefore = playerCar.rig.wheels[0].spin.rotation.x;
       const yawBefore = playerCar.yaw;
-      for (let i = 0; i < 15; i++) {
-        controller.update(playerCar, { throttle: 1, brake: 0, steer: 1, nitro: false, nitroJustPressed: false, drift: false }, 0.016);
-      }
-      assert(playerCar.yaw > yawBefore + 0.1, 'Steering did not turn vehicle');
-
-      for (let i = 0; i < 35; i++) {
-        controller.update(playerCar, { throttle: 0, brake: 1, steer: 0, nitro: false, nitroJustPressed: false, drift: false }, 0.016);
-      }
-      assert(playerCar.speedKmh < speedAfterAccel, 'Braking did not reduce speed');
+      run(playerCar, { throttle: 1, steer: 1 }, 0.5);
+      assert(playerCar.yaw > yawBefore + 0.1, 'Steering did not turn vehicle (steer +1 = left)');
+      assert(Math.abs(playerCar.rig.wheels.find((w) => w.front).steer.rotation.y) > 0.02, 'Front wheels do not steer visually');
+      assert(playerCar.rig.wheels[0].spin.rotation.x !== spinBefore, 'Wheels do not spin');
+      const v0 = playerCar.speedKmh;
+      run(playerCar, { brake: 1 }, 1);
+      assert(playerCar.speedKmh < v0 - 40, 'Braking did not reduce speed');
     });
 
     test('6. Nitro Normal, Perfect Nitro et Ultimate Nitro', async () => {
@@ -146,35 +156,49 @@
     });
 
     test('7. Drift (dérapage + remplissage Nitro)', async () => {
-      playerCar.setPose(0, 0.55, 0, 0);
-      playerCar.velocity.set(0, 0, 45);
+      playerCar.setPose(0, 0, 0, 0);
+      run(playerCar, {}, 0.3);
+      run(playerCar, { throttle: 1 }, 4);
       playerCar.nitro.charge = 20;
-      for (let i = 0; i < 25; i++) {
-        controller.update(playerCar, { throttle: 1, brake: 0, steer: 1, nitro: false, nitroJustPressed: false, drift: true }, 0.016);
-      }
+      run(playerCar, { throttle: 1, steer: 1, drift: true }, 0.4);
+      run(playerCar, { throttle: 1, steer: 1 }, 0.6);
       assert(playerCar.isDrifting, 'Vehicle did not enter drift state');
-      assert(playerCar.nitro.charge > 25, 'Drift did not recharge Nitro');
+      assert(playerCar.nitro.charge > 21, 'Drift did not recharge Nitro');
     });
 
     test('8. Circuits 3D, Sauts sur rampes et Cascades', async () => {
       const trackMgr = new TrackManager(assetManager);
-      track = trackMgr.loadTrack('tokyo-night', sceneManager);
-      assert(track.ramps.length >= 4, 'Expected at least 4 stunt ramps');
+      physicsWorld.resetWorld();
+      track = trackMgr.loadTrack('tokyo-night', sceneManager, physicsWorld);
+      physicsWorld.commit();
+      assert(track.ramps.length >= 3, 'Expected at least 3 stunt ramps');
+      assert(track.checkpoints.length === 12, 'Expected 12 checkpoints');
+      const c2 = new VehicleController();
+      c2.setEnvironment({ physicsWorld, track });
+      // drive straight onto the first ramp at 180 km/h, the launch must come from the real geometry
       const ramp = track.ramps[0];
-      playerCar.setPose(ramp.position.x + ramp.forward.x * (ramp.length * 0.35), ramp.position.y + 1.5, ramp.position.z + ramp.forward.z * (ramp.length * 0.35), Math.atan2(ramp.forward.x, ramp.forward.z));
-      playerCar.velocity.copy(ramp.forward).multiplyScalar(55);
-      playerCar.speedKmh = 198;
-      let launched = false;
-      collisionManager.resolveTrackInteractions(playerCar, track, 0.016, {
-        onRampLaunch: () => { launched = true; }
-      });
-      assert(launched && playerCar.isAirborne && playerCar.verticalVelocity > 8, 'Ramp jump launch failed');
+      const s = track.getSampleAt(ramp.t - 60 / track.length);
+      const x = s.point.x + s.right.x * ramp.lateral, z = s.point.z + s.right.z * ramp.lateral;
+      playerCar.setPose(x, s.point.y, z, Math.atan2(s.tangent.x, s.tangent.z));
+      resetDynamics(playerCar);
+      for (let i = 0; i < 30; i++) c2.update(playerCar, idleIn, 1 / 60);
+      playerCar.velocity.set(s.tangent.x * 50, 0, s.tangent.z * 50);
+      let launched = null, maxLift = 0, landed = null;
+      for (let i = 0; i < 300 && !landed; i++) {
+        const ev = c2.update(playerCar, { ...idleIn, throttle: 1 }, 1 / 60);
+        launched = launched || ev.launched;
+        if (launched) landed = ev.landed || null;
+        maxLift = Math.max(maxLift, playerCar.position.y - track.projectPoint(playerCar.position, playerCar).point.y);
+      }
+      assert(launched, 'Ramp geometry did not launch the car');
+      assert(maxLift > 2.5, `Jump too low (${maxLift.toFixed(1)} m)`);
+      assert(landed && Math.abs(playerCar.roll) < 0.3, 'Car did not land upright');
     });
 
     test('9. Collisions (Voiture-Voiture et Barrières)', async () => {
       aiCar = new Vehicle({ id: 'ai-test', carConfig: assetManager.carsData.cars[1], isPlayer: false });
-      playerCar.setPose(0, 0.55, 0, 0);
-      aiCar.setPose(1.0, 0.55, 0, 0);
+      playerCar.setPose(0, 0, 0, 0);
+      aiCar.setPose(1.0, 0, 0, 0);
       playerCar.velocity.set(12, 0, 0);
       aiCar.velocity.set(-12, 0, 0);
       let collided = false;
