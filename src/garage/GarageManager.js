@@ -21,16 +21,18 @@ export class GarageManager {
   }
 
   enterShowroom(carId = null, cameraMode = 'MENU_ORBIT') {
+    this._disposeShowcase();
     this.sceneManager.clearWorld();
+    this.sceneManager.setEnvironment({ key: 'studio', exposure: 1.0, envIntensity: 1.0, background: '#07090f' });
     this.sceneManager.setAtmosphere({
-      bgColor: '#07090f',
       fogColor: '#080b14',
       fogDensity: 0.018,
       sunColor: '#ffffff',
       sunIntensity: 2.3,
       hemiSky: '#88b8ff',
       hemiGround: '#1a0c12',
-      rimColor: '#ff3b30'
+      hemiIntensity: 0.3,
+      bloom: { strength: 0.35, radius: 0.4, threshold: 1.1 }
     });
 
     const group = new THREE.Group();
@@ -125,9 +127,7 @@ export class GarageManager {
   }
 
   displayCar(carId) {
-    if (this.showcaseVehicle && this.showroomGroup) {
-      this.showroomGroup.remove(this.showcaseVehicle.root);
-    }
+    this._disposeShowcase();
 
     const cars = this.assetManager.carsData.cars;
     const carConfig = cars.find((c) => c.id === carId) || cars[0];
@@ -140,11 +140,18 @@ export class GarageManager {
       carConfig,
       customization: custom,
       isPlayer: true,
-      physicsWorld: null
+      detail: this.sceneManager.preset.carDetail === 'hi' ? 'hi' : 'lod'
     });
     this.showcaseVehicle.setPose(0, 0.22, 0, 0.45);
     this.showroomGroup.add(this.showcaseVehicle.root);
     return this.showcaseVehicle;
+  }
+
+  _disposeShowcase() {
+    if (!this.showcaseVehicle) return;
+    if (this.showcaseVehicle.root.parent) this.showcaseVehicle.root.parent.remove(this.showcaseVehicle.root);
+    this.showcaseVehicle.dispose();
+    this.showcaseVehicle = null;
   }
 
   setPaintColor(hexColor) {

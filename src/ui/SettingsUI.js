@@ -32,7 +32,7 @@ export class SettingsUI {
           <div class="settings-group">
             <label>GRAPHICS QUALITY</label>
             <div class="chip-row">
-              ${['LOW', 'MEDIUM', 'HIGH'].map((q) => `
+              ${['AUTO', 'LOW', 'MEDIUM', 'HIGH'].map((q) => `
                 <button class="chip ${s.quality === q ? 'selected' : ''}" data-quality="${q}">${q}</button>
               `).join('')}
             </div>

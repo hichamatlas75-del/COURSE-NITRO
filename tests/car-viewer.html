@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>ASPHALT ROYAL — Car Viewer (validation)</title>
+  <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#c{position:fixed;inset:0;width:100%;height:100%;display:block}#info{position:fixed;left:8px;top:8px;color:#fff;font:12px monospace;white-space:pre;background:#0008;padding:6px}</style>
+  <script type="importmap">{ "imports": { "three": "../vendor/three/three.module.js", "three/addons/": "../vendor/three/" } }</script>
+</head>
+<body>
+<canvas id="c"></canvas><div id="info">loading…</div>
+<script type="module">
+import * as THREE from 'three';
+import { SceneManager } from '../src/core/SceneManager.js';
+import { CarFactory } from '../src/vehicles/CarFactory.js';
+
+const q = new URLSearchParams(location.search);
+const sm = new SceneManager(document.getElementById('c'), q.get('quality') || 'HIGH');
+const env = q.get('env') || 'dubai';
+await sm.setEnvironment(env === 'studio' ? { key: 'studio' } : {
+  key: env, hdr: `assets/env/env_${env}_1k.hdr`, sky: env === 'tokyo' ? null : `assets/env/sky_${env}_{res}.jpg`, background: '#05070c', exposure: 1.0
+});
+sm.setAtmosphere({ fogColor: '#9aa', fogDensity: 0.0004, sunIntensity: 3, sunDirection: new THREE.Vector3(0.5, 1, 0.3) });
+const cars = (await (await fetch('../data/cars.json')).json()).cars;
+const factory = new CarFactory();
+await factory.preload(cars, ['hi', 'lod']);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 64), new THREE.MeshStandardMaterial({ color: 0x2a2c30, roughness: 0.6 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; sm.worldGroup.add(ground);
+const rigs = [];
+cars.forEach((car, i) => {
+  const rig = factory.create(car, { detail: q.get('detail') || 'hi' });
+  rig.root.position.set((i - (cars.length - 1) / 2) * 3.0, 0, 0);
+  rig.root.rotation.y = 0.7;
+  if (q.get('focus') === null || Number(q.get('focus')) === i) sm.worldGroup.add(rig.root);
+  rigs.push({ car, rig });
+});
+const cam = sm.camera;
+let t = 0, last = performance.now();
+const focus = q.get('focus') !== null ? Number(q.get('focus')) : -1;
+window.__viewer = { sm, rigs, setView(a, d, h) { view = { a, d, h }; } };
+let view = { a: 0.9, d: focus >= 0 ? 6.5 : 15, h: focus >= 0 ? 1.6 : 4 };
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt;
+  const target = focus >= 0 ? rigs[focus].rig.root.position : new THREE.Vector3();
+  cam.position.set(target.x + Math.sin(view.a) * view.d, view.h, target.z + Math.cos(view.a) * view.d);
+  cam.lookAt(target.x, 0.6, target.z);
+  for (const { rig } of rigs) for (const w of rig.wheels) { w.spin.rotation.x += dt * 2; if (w.front) w.steer.rotation.y = Math.sin(t) * 0.3; }
+  sm.updateShadowTarget(target);
+  sm.render(dt);
+  document.getElementById('info').textContent = JSON.stringify(sm.getStats(), null, 1) + '\n' + rigs.map((r) => `${r.car.name}: ${r.rig.source}`).join('\n');
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

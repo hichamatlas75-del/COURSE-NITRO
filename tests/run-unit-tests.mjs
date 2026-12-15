@@ -40,7 +40,7 @@ console.log('\n=== ASPHALT ROYAL — AUTOMATED CLI UNIT TESTS ===\n');
 await runTest('Data files (cars.json & tracks.json) are valid with 5 cars and 3 tracks', () => {
   const cars = JSON.parse(fs.readFileSync(path.join(rootDir, 'data/cars.json'), 'utf8'));
   const tracks = JSON.parse(fs.readFileSync(path.join(rootDir, 'data/tracks.json'), 'utf8'));
-  assert.equal(cars.cars.length, 5);
+  assert.equal(cars.cars.length, 7);
   assert.equal(tracks.tracks.length, 3);
   assert.ok(tracks.careerEvents.length >= 5);
 });

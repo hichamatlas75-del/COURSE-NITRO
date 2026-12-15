@@ -4,6 +4,7 @@
  * laps, Elimination timer, Stunt Race scoring, particle effects, and finish rewards.
  */
 
+import * as THREE from 'three';
 import { GAME_MODES } from '../config.js';
 import { Vehicle } from '../vehicles/Vehicle.js';
 import { VehicleController } from '../vehicles/VehicleController.js';
@@ -63,11 +64,15 @@ export class RaceManager {
     const modeCfg = GAME_MODES[this.mode];
     const totalLaps = laps || modeCfg.defaultLaps || 3;
 
-    // Reset physics world & load 3D track
+    // Dispose the previous race's cars, reset the collision world, load the 3D track (+ its colliders)
+    this._disposeVehicles();
     if (this.physicsWorld.ready) {
       this.physicsWorld.resetWorld();
     }
-    this.track = this.trackManager.loadTrack(trackId, this.sceneManager);
+    this.track = this.trackManager.loadTrack(trackId, this.sceneManager, this.physicsWorld);
+    if (this.physicsWorld.ready) this.physicsWorld.commit();
+    this.controller.setEnvironment({ physicsWorld: this.physicsWorld, track: this.track });
+    const playerDetail = this.sceneManager.preset.carDetail === 'hi' ? 'hi' : 'lod';
 
     // Setup effects inside worldGroup
     const maxParticles = this.sceneManager.preset.maxParticles || 160;
@@ -93,7 +98,7 @@ export class RaceManager {
       carConfig: playerCarConfig,
       customization: playerCustom,
       isPlayer: true,
-      physicsWorld: this.physicsWorld
+      detail: playerDetail
     });
 
     const opponentCount = modeCfg.opponents;
@@ -118,7 +123,7 @@ export class RaceManager {
           handlingLevel: Math.min(5, playerCustom.handlingLevel)
         },
         isPlayer: false,
-        physicsWorld: this.physicsWorld
+        detail: 'lod'
       });
 
       const pose = this.track.getStartGridPose(i);
@@ -169,9 +174,36 @@ export class RaceManager {
     this.audioManager.stopEngine();
     if (this.particleManager) this.particleManager.clear();
     if (this.driftEffects) this.driftEffects.clear();
+    this.sceneManager.setSpeedFX({});
+    this._disposeVehicles();
     this.vehicles = [];
     this.aiControllers = [];
     this.playerVehicle = null;
+  }
+
+  _disposeVehicles() {
+    for (const v of this.vehicles) {
+      if (v.root.parent) v.root.parent.remove(v.root);
+      v.dispose();
+    }
+    this.vehicles = [];
+  }
+
+  /** Controller events → audio / HUD / camera (launches and landings come from real ramp geometry). */
+  _handleDriveEvents(v, ev) {
+    if (ev.launched && v.isPlayer) {
+      this.audioManager.playJump();
+      if (ev.launched.type !== 'AIRBORNE JUMP') this._emitEvent('banner', { text: ev.launched.type, tone: 'PERFECT' });
+    }
+    if (ev.landed) {
+      if (v.isPlayer) {
+        if (this.audioManager.playLanding) this.audioManager.playLanding(ev.landed.impact);
+        this.cameraManager.addShake(0.2 + ev.landed.impact * 0.5);
+        if (ev.landed.stunt) this._emitEvent('stunt', ev.landed.stunt);
+      }
+      if (this.particleManager.spawnLandingDust) this.particleManager.spawnLandingDust(v.position, ev.landed.impact);
+    }
+    if (ev.shift && v.isPlayer && this.audioManager.playShift) this.audioManager.playShift(ev.shift, v.throttle);
   }
 
   update(dt, playerInput) {
@@ -193,6 +225,9 @@ export class RaceManager {
         this.audioManager.playCountdownBeep(true);
         this._emitEvent('countdown', { text: 'GO!' });
       }
+      // Cars settle on their springs on the grid
+      const idle = { throttle: 0, brake: 0, steer: 0 };
+      for (const v of this.vehicles) this.controller.update(v, idle, clampedDt);
       this.cameraManager.update(clampedDt, this.playerVehicle);
       return this.getTelemetry();
     }
@@ -202,6 +237,7 @@ export class RaceManager {
 
       // Update player vehicle
       const pEvents = this.controller.update(this.playerVehicle, playerInput, clampedDt);
+      this._handleDriveEvents(this.playerVehicle, pEvents);
       if (pEvents.nitroTriggered) {
         this.audioManager.playNitroTrigger(pEvents.nitroTriggered);
         if (pEvents.nitroTriggered === 'ULTIMATE' || pEvents.nitroTriggered === 'PERFECT') {
@@ -227,12 +263,8 @@ export class RaceManager {
       // Update AI opponents
       for (const ai of this.aiControllers) {
         const aiInput = ai.computeInput(this.track, this.vehicles, this.playerVehicle, clampedDt);
-        this.controller.update(ai.vehicle, aiInput, clampedDt);
-      }
-
-      // Step Rapier3D physics
-      if (this.physicsWorld.ready) {
-        this.physicsWorld.step(clampedDt);
+        const aiEvents = this.controller.update(ai.vehicle, aiInput, clampedDt);
+        this._handleDriveEvents(ai.vehicle, aiEvents);
       }
 
       // Resolve vehicle-to-vehicle collisions
@@ -252,16 +284,6 @@ export class RaceManager {
             if (vehicle.isPlayer) {
               this.audioManager.playCollision(intensity * 0.7);
               this.cameraManager.addShake(intensity * 0.35);
-            }
-          },
-          onRampLaunch: ({ vehicle }) => {
-            if (vehicle.isPlayer) {
-              this.audioManager.playJump();
-            }
-          },
-          onLanding: ({ vehicle, stunt }) => {
-            if (vehicle.isPlayer && stunt) {
-              this._emitEvent('stunt', stunt);
             }
           },
           onPickup: ({ vehicle }) => {
@@ -299,21 +321,45 @@ export class RaceManager {
 
       // Update particles, audio & camera
       this.particleManager.update(clampedDt);
+      const pv = this.playerVehicle;
       this.audioManager.updateVehicleAudio({
-        speedKmh: this.playerVehicle.speedKmh,
-        maxSpeedKmh: this.playerVehicle.stats.topSpeedKmh,
+        speedKmh: pv.speedKmh,
+        maxSpeedKmh: pv.stats.topSpeedKmh,
         throttle: playerInput.throttle,
-        isDrifting: this.playerVehicle.isDrifting,
-        nitroState: this.playerVehicle.nitro.activeLevel
+        isDrifting: pv.isDrifting,
+        nitroState: pv.nitro.activeLevel,
+        rpm: pv.rpm,
+        gear: pv.gear,
+        tyreSlip: pv.tyreSlip,
+        isAirborne: pv.isAirborne,
+        isBraking: pv.isBraking
       });
-      this.sceneManager.updateShadowTarget(this.playerVehicle.position);
-      this.cameraManager.update(clampedDt, this.playerVehicle);
+      this.sceneManager.updateShadowTarget(pv.position);
+      this.cameraManager.update(clampedDt, pv);
+      this._updateSpeedFX(pv);
     } else if (this.state === 'FINISHED') {
       this.particleManager.update(clampedDt);
       this.cameraManager.update(clampedDt, this.playerVehicle);
     }
 
     return this.getTelemetry();
+  }
+
+  _updateSpeedFX(v) {
+    const lvl = v.nitro.activeLevel;
+    const nitroK = lvl === 'ULTIMATE' ? 1 : lvl === 'PERFECT' ? 0.7 : lvl === 'NORMAL' ? 0.45 : 0;
+    const speedK = THREE.MathUtils.clamp((v.speedKmh - 150) / 250, 0, 1);
+    const tint = lvl === 'PERFECT' ? '#2a9dff' : lvl === 'ULTIMATE' ? '#ff2a7a' : '#ff7a00';
+    // Heat haze centred on the exhausts, projected to screen
+    const hc = this._heatTmp || (this._heatTmp = new THREE.Vector3());
+    hc.set(0, 0.45, -v.rig.dims.length * 0.55).applyMatrix4(v.root.matrixWorld).project(this.sceneManager.camera);
+    this.sceneManager.setSpeedFX({
+      speed: speedK * 0.6 + nitroK * 0.55,
+      streaks: nitroK,
+      heat: nitroK > 0 ? 0.5 + nitroK * 0.5 : 0,
+      heatCenter: new THREE.Vector2(hc.x * 0.5 + 0.5, hc.y * 0.5 + 0.5),
+      tint
+    });
   }
 
   _runEliminationTick() {

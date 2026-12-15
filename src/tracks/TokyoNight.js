@@ -1,112 +1,128 @@
 /**
- * CIRCUIT 01: TOKYO NIGHT
- * Midnight neon metropolis, illuminated skyscrapers, glowing streetlamp arches & wet reflective asphalt.
+ * CIRCUIT 01 — TOKYO NIGHT
+ * Elevated urban expressway at night: wet 4-lane asphalt with puddle reflections, concrete parapets with
+ * steel rails, sodium/LED lamps, an underground tunnel section, sign gantries, dense lit towers with neon
+ * blade signs (fictional names), a distant skyline ring, 3 stunt ramps (one barrel-roll).
  */
 
 import * as THREE from 'three';
-import { PlayableTrack } from './TrackManager.js';
+import { RaceTrack } from './TrackBuilder.js';
+import { seeded, Occupancy, roadClear, scatter, buildTowers, buildLamps, buildGantries, buildNeonSigns } from './TrackDecor.js';
 
-export function buildTokyoNight(assetManager, sceneManager) {
+export function buildTokyoNight(assetManager, sceneManager, physicsWorld) {
+  sceneManager.setEnvironment({ key: 'tokyo', hdr: 'assets/env/env_tokyo_1k.hdr', background: '#03040a', exposure: 1.1, envIntensity: 0.6, envRotation: 1.2 });
   sceneManager.setAtmosphere({
-    bgColor: '#070916',
-    fogColor: '#0c1028',
+    fogColor: '#0a0c1a',
     fogDensity: 0.0021,
-    sunColor: '#a6c8ff',
-    sunIntensity: 1.5,
-    hemiSky: '#294085',
-    hemiGround: '#1a0a24',
-    rimColor: '#ff2a6d'
+    sunColor: '#9db6ff',
+    sunIntensity: 0.75,
+    sunDirection: new THREE.Vector3(-0.4, 0.8, 0.3),
+    hemiSky: '#2b3c80',
+    hemiGround: '#120914',
+    hemiIntensity: 0.4,
+    bloom: { strength: 0.75, radius: 0.5, threshold: 0.85 }
   });
 
-  // High-speed Tokyo expressway loop
-  const controlPoints = [
-    new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(0, 0, 140),
-    new THREE.Vector3(65, 2, 245),
-    new THREE.Vector3(195, 5, 275),
-    new THREE.Vector3(315, 2, 210),
-    new THREE.Vector3(345, 0, 85),
-    new THREE.Vector3(285, 0, -45),
-    new THREE.Vector3(195, 4, -125),
-    new THREE.Vector3(85, 2, -145),
-    new THREE.Vector3(-25, 0, -95)
-  ];
-
-  const track = new PlayableTrack({
+  const track = new RaceTrack({
     id: 'tokyo-night',
     name: 'TOKYO NIGHT',
-    controlPoints,
-    roadWidth: 26,
-    variant: 'tokyo',
-    assetManager
+    points: [
+      [0, 12, 0], [0, 12, 260], [30, 13, 420], [130, 15, 520], [290, 15, 540], [430, 13, 470], [480, 10, 340],
+      [440, 6, 220], [520, 2, 110], [600, 0, -20], [560, 0, -170], [420, 0, -230], [260, 3, -200],
+      [150, 8, -260], [40, 11, -220], [-40, 12, -110]
+    ],
+    roadHalf: 9.5,
+    shoulder: 2.2,
+    lanes: 3,
+    roadTone: [70, 72, 80],
+    wet: true,
+    edgeColor: '#f4f4f4',
+    lineColor: '#f4f4f4',
+    barrier: 'expressway',
+    barrierTint: '#8e9096',
+    reflectorColor: '#00d0ff',
+    tunnels: [[0.565, 0.665]],
+    tunnelTint: '#d9d4c6',
+    tunnelLight: '#ffe2b0',
+    groundY: -1.2,
+    kerbCurvature: 0.009,
+    ramps: [
+      { t: 0.135, lateral: -4.5, type: 'flat', length: 16, width: 6.5, height: 2.8 },
+      { t: 0.43, lateral: 4.2, type: 'barrel', length: 17, width: 6.5, height: 3.2 },
+      { t: 0.84, lateral: 0, type: 'flat', length: 16, width: 7.5, height: 3.0 }
+    ],
+    pickups: 10,
+    terrain: { colors: ['#15171c', '#22252c', '#2d3038'], height: () => -1.2, tile: 18, roughness: 0.55, margin: 520, resolution: 90 }
+  }, { sceneManager, physicsWorld });
+
+  const g = track.group;
+  const rand = seeded(2024);
+  const dens = track.decorDensity;
+  const occ = new Occupancy(8);
+
+  // Lit towers flanking the expressway
+  const towers = [];
+  for (const c of scatter(track, { every: 26, min: 26, max: 170, rand, count: 2 })) {
+    if (rand() > 0.55 + dens * 0.45) continue;
+    const w = 14 + rand() * 18, d = 14 + rand() * 18;
+    const near = track.projectPoint({ x: c.x, y: 0, z: c.z });
+    const r = Math.max(w, d) * 0.75;
+    if (near.distance < track.wallHalfWidth + 6 + r || !occ.free(c.x, c.z, r)) continue;
+    occ.take(c.x, c.z, r);
+    const h = 18 + rand() * 50 + Math.min(1, near.distance / 160) * rand() * 90;
+    towers.push({ x: c.x, y: -1.2, z: c.z, yaw: c.yaw, w, d, h, dist: near.distance, near });
+  }
+  track.stats.instances += buildTowers(track, g, towers, {
+    palettes: [['#ffd9a0', '#fff1d6'], ['#9fd8ff', '#d6f0ff'], ['#ffd9a0', '#ff9ec8', '#9fd8ff']],
+    emissiveIntensity: 1.5,
+    litRatio: 0.5
   });
 
-  // Dark city ground plane
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(1600, 1600),
-    new THREE.MeshStandardMaterial({ color: 0x070a12, roughness: 0.85 })
-  );
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.set(160, -0.45, 65);
-  track.group.add(ground);
-
-  // Neon Tokyo Skyscrapers flanking the expressway
-  const buildingTexCyan = assetManager.getBuildingWindowTexture('#05d9e8');
-  const buildingTexPink = assetManager.getBuildingWindowTexture('#ff2a6d');
-  const bMat1 = new THREE.MeshStandardMaterial({ map: buildingTexCyan, roughness: 0.35, metalness: 0.5 });
-  const bMat2 = new THREE.MeshStandardMaterial({ map: buildingTexPink, roughness: 0.35, metalness: 0.5 });
-  const neonColors = [0xff2a6d, 0x05d9e8, 0xff6b00, 0xb537f2];
-
-  for (let i = 0; i < track.samples.length; i += 7) {
-    const s = track.samples[i];
-    for (const side of [-1, 1]) {
-      const dist = 28 + ((i * 13) % 24);
-      const height = 28 + ((i * 19 + (side > 0 ? 17 : 5)) % 72);
-      const width = 14 + ((i * 7) % 12);
-      const depth = 14 + ((i * 11) % 12);
-
-      const pos = s.point.clone().addScaledVector(s.right, side * dist);
-      const bMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(width, height, depth),
-        (i + (side > 0 ? 1 : 0)) % 2 === 0 ? bMat1 : bMat2
-      );
-      bMesh.position.set(pos.x, height * 0.5 - 0.5, pos.z);
-      bMesh.rotation.y = Math.atan2(s.tangent.x, s.tangent.z);
-      track.group.add(bMesh);
-
-      // Glowing neon billboard band
-      if (i % 14 === 0) {
-        const neonColor = neonColors[(i + (side > 0 ? 2 : 0)) % neonColors.length];
-        const sign = new THREE.Mesh(
-          new THREE.BoxGeometry(width + 0.6, 2.2, depth + 0.6),
-          new THREE.MeshBasicMaterial({ color: neonColor })
-        );
-        sign.position.set(pos.x, Math.min(height - 3, 16 + (i % 12)), pos.z);
-        sign.rotation.y = bMesh.rotation.y;
-        track.group.add(sign);
-      }
-    }
+  // Distant skyline ring (silhouettes with lit windows; no shadows)
+  const center = new THREE.Vector3();
+  track.samples.forEach((s) => center.add(s.point));
+  center.divideScalar(track.samples.length);
+  const sky = [];
+  const ringN = Math.round(70 * (0.5 + dens * 0.5));
+  for (let i = 0; i < ringN; i++) {
+    const a = (i / ringN) * Math.PI * 2 + rand() * 0.05;
+    const R = 820 + rand() * 260;
+    sky.push({ x: center.x + Math.cos(a) * R, y: -1.2, z: center.z + Math.sin(a) * R, yaw: -a, w: 40 + rand() * 50, d: 40 + rand() * 40, h: 70 + rand() * 200 });
   }
+  track.stats.instances += buildTowers(track, g, sky, { palettes: [['#ffcf8a', '#bfe3ff']], emissiveIntensity: 1.2, litRatio: 0.35, castShadow: false, tileW: 6, tileH: 4.5 });
 
-  // Overhead neon streetlamp arches along road
-  const archMat = new THREE.MeshStandardMaterial({ color: 0x161b2a, metalness: 0.7, roughness: 0.3 });
-  const lightBarMat = new THREE.MeshBasicMaterial({ color: 0x05d9e8 });
-  for (let i = 8; i < track.samples.length; i += 18) {
-    const s = track.samples[i];
-    const arch = new THREE.Group();
-    arch.position.copy(s.point);
-    arch.rotation.y = Math.atan2(s.tangent.x, s.tangent.z);
-
-    for (const side of [-1, 1]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.45, 9.5, 0.45), archMat);
-      post.position.set(side * (track.roadWidth * 0.5 + 0.7), 4.75, 0);
-      arch.add(post);
-    }
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(track.roadWidth + 1.8, 0.38, 0.45), lightBarMat);
-    bar.position.set(0, 9.4, 0);
-    arch.add(bar);
-    track.group.add(arch);
+  // Neon blade signs on the towers' road-facing faces
+  const signs = [];
+  for (const t of towers) {
+    if (t.dist > 90 || rand() > 0.7) continue;
+    const dx = t.near.point.x - t.x, dz = t.near.point.z - t.z;
+    const L = Math.hypot(dx, dz) || 1;
+    const yaw = Math.atan2(dx / L, dz / L);
+    const face = Math.min(t.w, t.d) / 2 + 0.4;
+    const vertical = rand() < 0.6;
+    const y = Math.min(t.h - 6, track.samples[t.near.index].point.y + 4 + rand() * 18);
+    signs.push({ x: t.x + (dx / L) * face, y: Math.max(4, y), z: t.z + (dz / L) * face, yaw, w: vertical ? 2.6 : 11, h: vertical ? 10 : 2.8, vertical });
   }
+  const texts = [
+    { text: 'カラオケ', color: '#ff2a8a', vertical: true },
+    { text: 'ラーメン', color: '#ffb020', vertical: true },
+    { text: 'ホテル', color: '#24d6ff', vertical: true },
+    { text: 'KAIRO 24', color: '#24d6ff' },
+    { text: 'NEON ARCADE', color: '#ff2a8a' },
+    { text: 'AKARI', color: '#9b5cff' },
+    { text: 'ネオン', color: '#3cff9a', vertical: true },
+    { text: 'TAKO BAR', color: '#ff6a00' }
+  ];
+  buildNeonSigns(track, g, signs.filter((s) => s.vertical), texts.filter((t) => t.vertical));
+  buildNeonSigns(track, g, signs.filter((s) => !s.vertical), texts.filter((t) => !t.vertical));
+
+  // Expressway lighting and signage
+  track.stats.instances += buildLamps(track, g, { every: 38, height: 9.5, color: '#d6ecff', intensity: 3.5, alternate: true });
+  buildGantries(track, g, [
+    { t: 0.06, boards: [{ text: 'SHIN-KAIRO', sub: '1.5 km' }, { text: 'MINATO BAY', sub: 'EXIT 7' }] },
+    { t: 0.36, boards: [{ text: 'AKARI JCT', sub: '800 m' }] },
+    { t: 0.74, boards: [{ text: 'ROYAL PARK', sub: '2 km' }, { text: 'C-1 LOOP', sub: '→' }] }
+  ]);
 
   return track;
 }

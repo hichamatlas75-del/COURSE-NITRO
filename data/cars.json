@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "2.0.0",
   "cars": [
     {
       "id": "falcon-gt",
@@ -11,7 +11,6 @@
       "level": 1,
       "defaultColor": "#e62429",
       "accentColor": "#ff7a00",
-      "bodyStyle": "gt",
       "stats": {
         "topSpeed": 310,
         "acceleration": 78,
@@ -26,8 +25,14 @@
         "nitroCostBase": 1000,
         "handlingCostBase": 1100
       },
-      "modelPath": "./assets/models/cars/falcon-gt.glb",
-      "proceduralFallback": true
+      "model": {
+        "type": "glb",
+        "hi": "./assets/models/cars/royal-concept-hi.glb",
+        "lod": "./assets/models/cars/royal-concept-lod.glb",
+        "fallbackArchetype": "gt",
+        "drivetrain": "AWD",
+        "credit": "Car Concept — Eric Chadwick / Darmstadt Graphics Group, from a CC0 model by Unity Fan — CC-BY 4.0"
+      }
     },
     {
       "id": "vortex-r",
@@ -39,7 +44,6 @@
       "level": 2,
       "defaultColor": "#00a8ff",
       "accentColor": "#00f0ff",
-      "bodyStyle": "aero",
       "stats": {
         "topSpeed": 335,
         "acceleration": 84,
@@ -54,8 +58,12 @@
         "nitroCostBase": 1500,
         "handlingCostBase": 1600
       },
-      "modelPath": "./assets/models/cars/vortex-r.glb",
-      "proceduralFallback": true
+      "model": {
+        "type": "procedural",
+        "archetype": "hyper",
+        "badge": "VX",
+        "drivetrain": "AWD"
+      }
     },
     {
       "id": "phantom-x",
@@ -67,7 +75,6 @@
       "level": 3,
       "defaultColor": "#2b2f3a",
       "accentColor": "#ff3b30",
-      "bodyStyle": "stealth",
       "stats": {
         "topSpeed": 362,
         "acceleration": 89,
@@ -82,8 +89,12 @@
         "nitroCostBase": 2200,
         "handlingCostBase": 2300
       },
-      "modelPath": "./assets/models/cars/phantom-x.glb",
-      "proceduralFallback": true
+      "model": {
+        "type": "procedural",
+        "archetype": "gt",
+        "badge": "PX",
+        "drivetrain": "RWD"
+      }
     },
     {
       "id": "thunder-rs",
@@ -95,7 +106,6 @@
       "level": 4,
       "defaultColor": "#ff6b00",
       "accentColor": "#ffd000",
-      "bodyStyle": "muscle-hyper",
       "stats": {
         "topSpeed": 388,
         "acceleration": 93,
@@ -110,8 +120,12 @@
         "nitroCostBase": 3000,
         "handlingCostBase": 3100
       },
-      "modelPath": "./assets/models/cars/thunder-rs.glb",
-      "proceduralFallback": true
+      "model": {
+        "type": "procedural",
+        "archetype": "muscle",
+        "badge": "TR",
+        "drivetrain": "RWD"
+      }
     },
     {
       "id": "royal-hyper-gt",
@@ -123,7 +137,6 @@
       "level": 5,
       "defaultColor": "#d4af37",
       "accentColor": "#ff2a2a",
-      "bodyStyle": "hyper",
       "stats": {
         "topSpeed": 425,
         "acceleration": 98,
@@ -138,18 +151,108 @@
         "nitroCostBase": 4500,
         "handlingCostBase": 4600
       },
-      "modelPath": "./assets/models/cars/royal-hyper-gt.glb",
-      "proceduralFallback": true
+      "model": {
+        "type": "procedural",
+        "archetype": "apex",
+        "badge": "AR",
+        "drivetrain": "AWD"
+      }
+    },
+    {
+      "id": "strike-zr",
+      "name": "Strike ZR",
+      "class": "S-CLASS",
+      "tagline": "Knife-Edge Wedge Hypercar",
+      "price": 19000,
+      "unlockedByDefault": false,
+      "level": 5,
+      "defaultColor": "#ff6b00",
+      "accentColor": "#111317",
+      "stats": {
+        "topSpeed": 388,
+        "acceleration": 94,
+        "handling": 86,
+        "nitro": 92,
+        "braking": 88,
+        "mass": 1290
+      },
+      "upgrades": {
+        "maxLevel": 5,
+        "engineCostBase": 4200,
+        "nitroCostBase": 3800,
+        "handlingCostBase": 4000
+      },
+      "model": {
+        "type": "procedural",
+        "archetype": "strike",
+        "badge": "SK",
+        "drivetrain": "AWD"
+      }
+    },
+    {
+      "id": "ravage-gtr",
+      "name": "Ravage GTR",
+      "class": "A-CLASS",
+      "tagline": "Wide-Body Track Brawler",
+      "price": 8000,
+      "unlockedByDefault": false,
+      "level": 3,
+      "defaultColor": "#7b2cff",
+      "accentColor": "#d4af37",
+      "stats": {
+        "topSpeed": 345,
+        "acceleration": 87,
+        "handling": 91,
+        "nitro": 80,
+        "braking": 90,
+        "mass": 1420
+      },
+      "upgrades": {
+        "maxLevel": 5,
+        "engineCostBase": 2600,
+        "nitroCostBase": 2200,
+        "handlingCostBase": 2400
+      },
+      "model": {
+        "type": "procedural",
+        "archetype": "ravage",
+        "badge": "RV",
+        "drivetrain": "RWD"
+      }
     }
   ],
   "paintPalette": [
-    { "name": "Racing Crimson", "hex": "#e62429" },
-    { "name": "Nitro Orange", "hex": "#ff6b00" },
-    { "name": "Royal Gold", "hex": "#d4af37" },
-    { "name": "Stealth Carbon", "hex": "#20242c" },
-    { "name": "Arctic Pearl", "hex": "#eef3f8" },
-    { "name": "Tokyo Cyan", "hex": "#00b4ff" },
-    { "name": "Venom Emerald", "hex": "#00d27a" },
-    { "name": "Plasma Violet", "hex": "#7b2cff" }
+    {
+      "name": "Racing Crimson",
+      "hex": "#e62429"
+    },
+    {
+      "name": "Nitro Orange",
+      "hex": "#ff6b00"
+    },
+    {
+      "name": "Royal Gold",
+      "hex": "#d4af37"
+    },
+    {
+      "name": "Stealth Carbon",
+      "hex": "#20242c"
+    },
+    {
+      "name": "Arctic Pearl",
+      "hex": "#eef3f8"
+    },
+    {
+      "name": "Tokyo Cyan",
+      "hex": "#00b4ff"
+    },
+    {
+      "name": "Venom Emerald",
+      "hex": "#00d27a"
+    },
+    {
+      "name": "Plasma Violet",
+      "hex": "#7b2cff"
+    }
   ]
 }

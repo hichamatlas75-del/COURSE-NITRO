@@ -19,6 +19,7 @@ import { GarageUI } from '../ui/GarageUI.js';
 import { RaceHUD } from '../ui/RaceHUD.js';
 import { MobileControls } from '../ui/MobileControls.js';
 import { SettingsUI } from '../ui/SettingsUI.js';
+import { carFactory } from '../vehicles/CarFactory.js';
 
 export class Game {
   constructor() {
@@ -58,6 +59,10 @@ export class Game {
       this._setLoading('INITIALIZING 3D WEBGL ENGINE...');
       this.sceneManager = new SceneManager(this.canvas, this.saveManager.data.settings.quality);
       this.cameraManager = new CameraManager(this.sceneManager.camera, this.canvas);
+
+      this._setLoading('LOADING 3D CAR MODELS...');
+      const details = this.sceneManager.preset.carDetail === 'hi' ? ['lod', 'hi'] : ['lod'];
+      await carFactory.preload(this.assetManager.carsData.cars, details);
 
       this._setLoading('INITIALIZING RAPIER3D PHYSICS...');
       await this.physicsWorld.init();
@@ -330,6 +335,6 @@ export class Game {
       }
     }
 
-    this.sceneManager.render();
+    this.sceneManager.render(dt);
   }
 }

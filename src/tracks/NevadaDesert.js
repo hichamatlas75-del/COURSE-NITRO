@@ -1,96 +1,93 @@
 /**
- * CIRCUIT 03: NEVADA DESERT
- * Red-rock canyon mesas, winding desert curves, canyon bridges & dramatic airborne jumps.
+ * CIRCUIT 03 — NEVADA DESERT
+ * Canyon road at golden hour: red-rock mesas from a real heightfield, a viaduct over a dry river gorge,
+ * a rock tunnel through a hill, guardrails, rocks / saguaros / shrubs, fictional route signs, 4 stunt ramps.
  */
 
 import * as THREE from 'three';
-import { PlayableTrack } from './TrackManager.js';
+import { RaceTrack } from './TrackBuilder.js';
+import { seeded, scatter, buildRocks, buildCacti, buildShrubs, buildGantries } from './TrackDecor.js';
 
-export function buildNevadaDesert(assetManager, sceneManager) {
+function canyon(x, z) {
+  const ridge = Math.abs(Math.sin(x * 0.0105 + Math.sin(z * 0.006) * 1.6)) * Math.abs(Math.cos(z * 0.0088 - x * 0.002));
+  let h = Math.min(30, ridge * 46) + 3 * Math.sin(x * 0.041 + z * 0.023);
+  // terraced mesa tops
+  if (h > 18) h = 18 + (h - 18) * 0.25;
+  // dry river gorge crossing the east side
+  const gz = z - 150 - Math.sin(x * 0.01) * 20;
+  if (x > 250) h = Math.min(h, -26 + Math.min(1, Math.abs(gz) / 38) ** 2 * 40);
+  return h - 0.5;
+}
+
+export function buildNevadaDesert(assetManager, sceneManager, physicsWorld) {
+  sceneManager.setEnvironment({ key: 'nevada', hdr: 'assets/env/env_nevada_1k.hdr', sky: 'assets/env/sky_nevada_{res}.jpg', exposure: 1.0, envIntensity: 0.9, envRotation: -0.4 });
   sceneManager.setAtmosphere({
-    bgColor: '#d96e3b',
-    fogColor: '#c97445',
-    fogDensity: 0.0015,
-    sunColor: '#ffd4a3',
-    sunIntensity: 2.5,
-    hemiSky: '#ffbe8a',
-    hemiGround: '#6b321c',
-    rimColor: '#ff4d00'
+    fogColor: '#d9a27a',
+    fogDensity: 0.00095,
+    sunColor: '#ffc58a',
+    sunIntensity: 2.6,
+    sunDirection: new THREE.Vector3(-0.7, 0.42, 0.45),
+    hemiSky: '#ffb985',
+    hemiGround: '#6e3a22',
+    hemiIntensity: 0.5,
+    bloom: { strength: 0.3, radius: 0.4, threshold: 1.5 }
   });
 
-  // Winding canyon circuit with elevation undulations
-  const controlPoints = [
-    new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(10, 1, 130),
-    new THREE.Vector3(110, 5, 225),
-    new THREE.Vector3(235, 7, 195),
-    new THREE.Vector3(295, 3, 90),
-    new THREE.Vector3(245, 0, -25),
-    new THREE.Vector3(315, 2, -135),
-    new THREE.Vector3(195, 4, -225),
-    new THREE.Vector3(65, 2, -180),
-    new THREE.Vector3(-25, 0, -90)
-  ];
-
-  const track = new PlayableTrack({
+  const track = new RaceTrack({
     id: 'nevada-desert',
     name: 'NEVADA DESERT',
-    controlPoints,
-    roadWidth: 25,
-    variant: 'nevada',
-    assetManager
-  });
+    points: [
+      [0, 0, 0], [20, 2, 160], [110, 6, 280], [260, 7, 300], [390, 5, 230], [420, 4, 80], [360, 1, -60],
+      [430, 3, -200], [330, 8, -330], [160, 6, -320], [60, 3, -220], [-30, 1, -100]
+    ],
+    roadHalf: 8.5,
+    shoulder: 2.4,
+    lanes: 2,
+    centerDouble: true,
+    roadTone: [86, 80, 76],
+    edgeColor: '#f2f2f2',
+    lineColor: '#ffcc00',
+    barrier: 'guardrail',
+    reflectorColor: '#ff9a40',
+    tunnels: [[0.66, 0.72]],
+    tunnelTint: '#b98c6c',
+    tunnelOuter: 0x8a5034,
+    tunnelLight: '#ffcf8f',
+    kerbCurvature: 0.011,
+    ramps: [
+      { t: 0.12, lateral: 0, type: 'flat', length: 16, width: 7, height: 3.0 },
+      { t: 0.27, lateral: 3, type: 'barrel', length: 17, width: 6.5, height: 3.3 },
+      { t: 0.52, lateral: -3, type: 'flat', length: 16, width: 6.5, height: 3.2 },
+      { t: 0.85, lateral: 0, type: 'barrel', length: 17, width: 7, height: 3.2 }
+    ],
+    pickups: 10,
+    terrain: { colors: ['#b5643c', '#d08a5a', '#8c4a2c'], height: canyon, tile: 22, roughness: 0.96, margin: 600, resolution: 160, blend: 60, tunnelHill: true, noiseScale: 5 }
+  }, { sceneManager, physicsWorld });
 
-  // Red canyon desert floor
-  const desertFloor = new THREE.Mesh(
-    new THREE.PlaneGeometry(1800, 1800),
-    new THREE.MeshStandardMaterial({ color: 0xa44a2a, roughness: 0.95 })
-  );
-  desertFloor.rotation.x = -Math.PI / 2;
-  desertFloor.position.set(140, -0.5, 0);
-  desertFloor.receiveShadow = true;
-  track.group.add(desertFloor);
+  const g = track.group;
+  const rand = seeded(5150);
+  const dens = track.decorDensity;
+  const H = (x, z) => (track.terrainHeight ? track.terrainHeight(x, z) : canyon(x, z));
 
-  // Red-rock canyon mesas & boulders
-  const rockMat1 = new THREE.MeshStandardMaterial({ color: 0x8f3a1e, roughness: 0.92, flatShading: true });
-  const rockMat2 = new THREE.MeshStandardMaterial({ color: 0xb2512c, roughness: 0.88, flatShading: true });
-
-  for (let i = 0; i < track.samples.length; i += 8) {
-    const s = track.samples[i];
-    for (const side of [-1, 1]) {
-      const dist = 29 + ((i * 17) % 32);
-      const height = 18 + ((i * 13 + (side > 0 ? 9 : 3)) % 44);
-      const radius = 10 + ((i * 7) % 14);
-      const pos = s.point.clone().addScaledVector(s.right, side * dist);
-
-      const mesa = new THREE.Mesh(
-        new THREE.CylinderGeometry(radius * 0.72, radius * 1.15, height, 7),
-        (i + side) % 2 === 0 ? rockMat1 : rockMat2
-      );
-      mesa.position.set(pos.x, height * 0.5 - 1.0, pos.z);
-      mesa.rotation.y = i * 0.7;
-      track.group.add(mesa);
-    }
+  const rocks = [], cacti = [], shrubs = [];
+  for (const c of scatter(track, { every: 14, min: 6, max: 200, rand, count: 3 })) {
+    if (rand() > 0.4 + dens * 0.6) continue;
+    const near = track.projectPoint({ x: c.x, y: 0, z: c.z });
+    if (near.distance < track.wallHalfWidth + 4) continue;
+    const y = H(c.x, c.z);
+    const roll = rand();
+    if (roll < 0.35) rocks.push({ x: c.x, y: y - 0.3, z: c.z, s: near.distance < 40 ? 0.6 + rand() * 1.2 : 1.5 + rand() * 5 });
+    else if (roll < 0.55) cacti.push({ x: c.x, y: y - 0.1, z: c.z, yaw: rand() * 6.28, s: 0.7 + rand() * 0.6 });
+    else shrubs.push({ x: c.x, y: y - 0.1, z: c.z, yaw: rand() * 6.28, s: 0.5 + rand() * 0.9 });
   }
+  track.stats.instances += buildRocks(g, rocks, { color: 0xa0603c, rand });
+  track.stats.instances += buildCacti(g, cacti);
+  track.stats.instances += buildShrubs(g, shrubs);
 
-  // Steel truss canyon bridge over elevated section (samples 45..72)
-  const trussMat = new THREE.MeshStandardMaterial({ color: 0x5c2c1c, metalness: 0.55, roughness: 0.5 });
-  for (let i = 46; i <= 74; i += 4) {
-    const s = track.samples[i % track.samples.length];
-    const frame = new THREE.Group();
-    frame.position.copy(s.point);
-    frame.rotation.y = Math.atan2(s.tangent.x, s.tangent.z);
-
-    for (const side of [-1, 1]) {
-      const col = new THREE.Mesh(new THREE.BoxGeometry(0.9, 10.5, 0.9), trussMat);
-      col.position.set(side * (track.roadWidth * 0.5 + 0.8), 5.2, 0);
-      frame.add(col);
-    }
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(track.roadWidth + 2.4, 0.8, 0.9), trussMat);
-    beam.position.set(0, 10.2, 0);
-    frame.add(beam);
-    track.group.add(frame);
-  }
+  buildGantries(track, g, [
+    { t: 0.05, bg: '#0b5d2e', boards: [{ text: 'NV-61 NORTH', sub: 'SILVER FLATS 12' }] },
+    { t: 0.58, bg: '#0b5d2e', boards: [{ text: 'RED MESA', sub: 'TUNNEL 1 km' }] }
+  ]);
 
   return track;
 }

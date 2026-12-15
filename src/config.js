@@ -76,43 +76,67 @@ export const GRAPHICS_PRESETS = {
     id: 'LOW',
     label: 'LOW',
     maxPixelRatio: 1.0,
+    renderScale: 0.85,
+    minRenderScale: 0.6,
     shadows: false,
     shadowMapSize: 512,
-    maxParticles: 60,
+    maxParticles: 400,
     antialias: false,
-    envReflections: false,
-    drawDistance: 420
+    fxaa: true,
+    bloom: false,
+    speedBlur: false,
+    envReflections: true,
+    drawDistance: 900,
+    decorDensity: 0.45,
+    carDetail: 'lod',
+    skyRes: '2k'
   },
   MEDIUM: {
     id: 'MEDIUM',
     label: 'MEDIUM',
-    maxPixelRatio: 1.5,
+    maxPixelRatio: 1.25,
+    renderScale: 1.0,
+    minRenderScale: 0.65,
     shadows: true,
     shadowMapSize: 1024,
-    maxParticles: 160,
-    antialias: true,
+    maxParticles: 900,
+    antialias: false,
+    fxaa: true,
+    bloom: true,
+    speedBlur: true,
     envReflections: true,
-    drawDistance: 650
+    drawDistance: 1300,
+    decorDensity: 0.75,
+    carDetail: 'lod',
+    skyRes: '4k'
   },
   HIGH: {
     id: 'HIGH',
     label: 'HIGH',
     maxPixelRatio: 2.0,
+    renderScale: 1.0,
+    minRenderScale: 0.7,
     shadows: true,
     shadowMapSize: 2048,
-    maxParticles: 320,
-    antialias: true,
+    maxParticles: 1800,
+    antialias: false,
+    fxaa: true,
+    bloom: true,
+    speedBlur: true,
     envReflections: true,
-    drawDistance: 900
+    drawDistance: 1800,
+    decorDensity: 1.0,
+    carDetail: 'hi',
+    skyRes: '4k'
   }
 };
 
 export const PHYSICS_CONFIG = {
-  gravity: -28.0, // Arcade snappy gravity for dramatic jumps
-  fixedTimeStep: 1 / 60,
-  maxSubSteps: 4,
+  gravity: -22.0, // Slightly heavier than Earth for punchy arcade jumps
+  fixedTimeStep: 1 / 120,
+  maxSubSteps: 8,
   roadWidth: 26,
-  wallHeight: 3.2
+  wallHeight: 1.2
 };
 
 /**
@@ -143,5 +167,30 @@ export function resolvePath(relativePath) {
 }
 
 export function getDefaultQuality() {
-  return isMobileDevice() ? 'LOW' : 'MEDIUM';
+  return 'AUTO';
+}
+
+/**
+ * Picks LOW / MEDIUM / HIGH from the real GPU (WEBGL_debug_renderer_info), device type and core count.
+ * shortcut: string heuristics, refined at runtime by SceneManager's dynamic resolution.
+ */
+export function detectQuality(renderer) {
+  let gpu = '';
+  try {
+    const gl = renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    gpu = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+  } catch {
+    gpu = '';
+  }
+  const g = gpu.toLowerCase();
+  const mobile = isMobileDevice();
+  const cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4;
+  let quality = 'MEDIUM';
+  if (/swiftshader|llvmpipe|software|mali-4|mali-t|adreno \(tm\) [2-5]\d\d|powervr/.test(g)) quality = 'LOW';
+  else if (mobile) quality = /apple gpu|adreno \(tm\) (7|8)\d\d|mali-g7|mali-g9|immortalis|xclipse/.test(g) ? 'MEDIUM' : 'LOW';
+  else if (/nvidia|geforce|rtx|gtx|radeon (rx|pro)|apple m\d|apple gpu|arc\(tm\)|intel\(r\) arc/.test(g)) quality = 'HIGH';
+  else if (/intel/.test(g)) quality = /iris|xe/.test(g) ? 'MEDIUM' : 'LOW';
+  if (cores <= 2) quality = 'LOW';
+  return { quality, gpu };
 }

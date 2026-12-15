@@ -35,6 +35,7 @@ export function createDefaultSave() {
     bestTimes: {}, // { [trackId]: { bestRaceMs, bestLapMs } }
     settings: {
       quality: getDefaultQuality(),
+      gfxV2: true,
       masterVolume: 0.75,
       engineVolume: 0.7,
       sfxVolume: 0.85,
@@ -74,7 +75,13 @@ export class SaveManager {
       ...parsed,
       schemaVersion: SAVE_SCHEMA_VERSION,
       profile: { ...fallback.profile, ...(parsed.profile || {}) },
-      settings: { ...fallback.settings, ...(parsed.settings || {}) },
+      settings: {
+        ...fallback.settings,
+        ...(parsed.settings || {}),
+        // v2 graphics engine: previous saves move to hardware auto-detection once
+        quality: parsed.settings && parsed.settings.gfxV2 ? parsed.settings.quality : 'AUTO',
+        gfxV2: true
+      },
       carCustomizations: {
         ...fallback.carCustomizations,
         ...(parsed.carCustomizations || {})

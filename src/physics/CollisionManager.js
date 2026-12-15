@@ -1,198 +1,137 @@
 /**
- * ASPHALT ROYAL — Collision, Track Containment & Ramp Launch Manager
- * Resolves vehicle-to-vehicle impacts, barrier guardrails, ramp launches (barrel rolls / flat spins),
- * and nitro pickup collection cleanly with Rapier3D synchronization.
+ * ASPHALT ROYAL — Car-to-car contacts, barrier corridor, pickups, recovery.
+ * Ground, ramps, bridges and landings are handled by the suspension raycasts against Rapier colliders
+ * (VehicleController); this module handles the lateral world: barriers (exact corridor of the built
+ * barriers), car-vs-car impulses with mass ratio and spin, nitro pickups, and off-track recovery.
  */
 
 import * as THREE from 'three';
 
+const CIRCLE_R = 1.02; // two circles per car (front / rear), approximates a 4.7 × 2.0 m footprint
+const CIRCLE_OFF = 1.25;
+
 export class CollisionManager {
   constructor() {
-    this._tmpA = new THREE.Vector3();
-    this._tmpB = new THREE.Vector3();
-    this._delta = new THREE.Vector3();
+    this._pts = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   }
 
-  /**
-   * Resolves pairwise car-to-car collisions with realistic bounce, speed exchange,
-   * and nitro knockdown bonus.
-   */
   resolveVehicleCollisions(vehicles, onCollisionCallback = null) {
-    const minDist = 2.65;
-    const minDistSq = minDist * minDist;
-
+    const ca = this._pts[0], cb = this._pts[1];
     for (let i = 0; i < vehicles.length; i++) {
       const a = vehicles[i];
       if (a.eliminated) continue;
       for (let j = i + 1; j < vehicles.length; j++) {
         const b = vehicles[j];
         if (b.eliminated) continue;
+        const dxc = b.position.x - a.position.x;
+        const dzc = b.position.z - a.position.z;
+        if (dxc * dxc + dzc * dzc > 36 || Math.abs(b.position.y - a.position.y) > 2) continue;
 
-        const dx = b.position.x - a.position.x;
-        const dy = b.position.y - a.position.y;
-        const dz = b.position.z - a.position.z;
-        if (Math.abs(dy) > 2.0) continue;
-
-        const distSq = dx * dx + dz * dz;
-        if (distSq > 0.0001 && distSq < minDistSq) {
-          const dist = Math.sqrt(distSq);
-          const nx = dx / dist;
-          const nz = dz / dist;
-          const overlap = (minDist - dist) * 0.55;
-
-          // Push vehicles apart cleanly
-          a.position.x -= nx * overlap;
-          a.position.z -= nz * overlap;
-          b.position.x += nx * overlap;
-          b.position.z += nz * overlap;
-
-          // Relative velocity along normal
-          const rvx = b.velocity.x - a.velocity.x;
-          const rvz = b.velocity.z - a.velocity.z;
-          const velAlongNormal = rvx * nx + rvz * nz;
-
-          if (velAlongNormal < 0) {
-            const impulse = -velAlongNormal * 0.65;
-            a.velocity.x -= nx * impulse;
-            a.velocity.z -= nz * impulse;
-            b.velocity.x += nx * impulse;
-            b.velocity.z += nz * impulse;
-          } else {
-            // Gentle lateral separation
-            a.velocity.x -= nx * 3.5;
-            a.velocity.z -= nz * 3.5;
-            b.velocity.x += nx * 3.5;
-            b.velocity.z += nz * 3.5;
+        // closest pair among the 2×2 circles
+        let best = null;
+        for (const sa of [-1, 1]) {
+          ca.set(a.position.x + Math.sin(a.yaw) * CIRCLE_OFF * sa, 0, a.position.z + Math.cos(a.yaw) * CIRCLE_OFF * sa);
+          for (const sb of [-1, 1]) {
+            cb.set(b.position.x + Math.sin(b.yaw) * CIRCLE_OFF * sb, 0, b.position.z + Math.cos(b.yaw) * CIRCLE_OFF * sb);
+            const dx = cb.x - ca.x, dz = cb.z - ca.z;
+            const d2 = dx * dx + dz * dz;
+            if (d2 < 4 * CIRCLE_R * CIRCLE_R && (!best || d2 < best.d2)) best = { d2, dx, dz, sa, sb, px: (ca.x + cb.x) / 2, pz: (ca.z + cb.z) / 2 };
           }
+        }
+        if (!best) continue;
 
-          a.syncToPhysicsBody();
-          b.syncToPhysicsBody();
+        const dist = Math.max(1e-3, Math.sqrt(best.d2));
+        const nx = best.dx / dist, nz = best.dz / dist;
+        const ma = a.stats.mass, mb = b.stats.mass;
+        const wa = mb / (ma + mb), wb = ma / (ma + mb);
+        const overlap = 2 * CIRCLE_R - dist;
+        a.position.x -= nx * overlap * wa; a.position.z -= nz * overlap * wa;
+        b.position.x += nx * overlap * wb; b.position.z += nz * overlap * wb;
 
-          const intensity = Math.min(1, Math.abs(velAlongNormal) / 28 + 0.25);
-          if (onCollisionCallback) {
-            const midpoint = new THREE.Vector3(
-              (a.position.x + b.position.x) * 0.5,
-              Math.max(a.position.y, b.position.y) + 0.7,
-              (a.position.z + b.position.z) * 0.5
-            );
-            onCollisionCallback({ a, b, intensity, point: midpoint });
+        const rv = (b.velocity.x - a.velocity.x) * nx + (b.velocity.z - a.velocity.z) * nz;
+        if (rv < 0) {
+          const e = 0.35;
+          const jImp = (-(1 + e) * rv) / (1 / ma + 1 / mb);
+          a.velocity.x -= (nx * jImp) / ma; a.velocity.z -= (nz * jImp) / ma;
+          b.velocity.x += (nx * jImp) / mb; b.velocity.z += (nz * jImp) / mb;
+          // off-centre hits induce yaw (side-swipes / PIT)
+          const armA = best.sa * CIRCLE_OFF, armB = best.sb * CIRCLE_OFF;
+          const crossA = Math.sin(a.yaw) * nz - Math.cos(a.yaw) * nx;
+          const crossB = Math.sin(b.yaw) * nz - Math.cos(b.yaw) * nx;
+          a.yawRate = (a.yawRate || 0) + (armA * crossA * jImp) / (ma * 3.2);
+          b.yawRate = (b.yawRate || 0) - (armB * crossB * jImp) / (mb * 3.2);
+          const intensity = Math.min(1, Math.abs(rv) / 20 + 0.15);
+          if (onCollisionCallback && Math.abs(rv) > 1.5) {
+            onCollisionCallback({ a, b, intensity, point: new THREE.Vector3(best.px, Math.max(a.position.y, b.position.y) + 0.7, best.pz) });
           }
         }
       }
     }
   }
 
-  /**
-   * Keeps vehicle safely inside the track's playable road corridor, bounces gently off guardrails,
-   * and triggers ramps & nitro canisters.
-   */
   resolveTrackInteractions(vehicle, track, dt, callbacks = {}) {
     if (!track || vehicle.eliminated) return;
 
-    const proj = track.projectPoint(vehicle.position);
+    const proj = track.projectPoint(vehicle.position, vehicle);
     vehicle.trackProgress = proj.t;
     vehicle.trackLateralOffset = proj.lateralOffset;
 
-    const halfWidth = (track.roadWidth * 0.5) - 1.35;
-    const roadY = proj.point.y;
+    // Recovery: fell off the world, or stuck upside down
+    const upsideDown = Math.abs(vehicle.roll || 0) > 1.6 && !vehicle.isAirborne;
+    if (vehicle.position.y < proj.point.y - 25 || upsideDown || proj.distance > (track.recoverDistance || 80)) {
+      this._respawn(vehicle, track, proj);
+      if (callbacks.onRespawn) callbacks.onRespawn({ vehicle });
+      return;
+    }
 
-    // 1. Guardrail wall collision (prevent going out of bounds or getting stuck)
-    if (Math.abs(proj.lateralOffset) > halfWidth) {
+    // Barriers: corridor exactly matching the built barrier faces (minus half the car width)
+    const wallHalf = (track.wallHalfWidth || track.roadWidth * 0.5) - (vehicle.dims?.halfWidth || 1.0) - 0.05;
+    const nearSurface = vehicle.position.y < proj.point.y + 2.5;
+    if (nearSurface && Math.abs(proj.lateralOffset) > wallHalf) {
       const sign = Math.sign(proj.lateralOffset);
-      const clampedOffset = sign * halfWidth;
-
-      vehicle.position.x = proj.point.x + proj.right.x * clampedOffset;
-      vehicle.position.z = proj.point.z + proj.right.z * clampedOffset;
-
-      // Reflect outward velocity component gently along wall
-      const outwardSpeed = vehicle.velocity.x * proj.right.x * sign + vehicle.velocity.z * proj.right.z * sign;
-      if (outwardSpeed > 0) {
-        vehicle.velocity.x -= proj.right.x * sign * outwardSpeed * 1.35;
-        vehicle.velocity.z -= proj.right.z * sign * outwardSpeed * 1.35;
-        // Slight friction loss on wall scrape
-        vehicle.velocity.multiplyScalar(0.92);
-
-        if (outwardSpeed > 4.5 && callbacks.onWallHit) {
-          callbacks.onWallHit({
-            vehicle,
-            intensity: Math.min(1, outwardSpeed / 25),
-            point: vehicle.position.clone()
-          });
+      const push = Math.abs(proj.lateralOffset) - wallHalf;
+      vehicle.position.x -= proj.right.x * sign * push;
+      vehicle.position.z -= proj.right.z * sign * push;
+      const outward = (vehicle.velocity.x * proj.right.x + vehicle.velocity.z * proj.right.z) * sign;
+      if (outward > 0) {
+        const e = 0.25;
+        vehicle.velocity.x -= proj.right.x * sign * outward * (1 + e);
+        vehicle.velocity.z -= proj.right.z * sign * outward * (1 + e);
+        // scrape friction proportional to the impact
+        const fr = Math.max(0.82, 1 - outward * 0.012);
+        vehicle.velocity.x *= fr;
+        vehicle.velocity.z *= fr;
+        // yaw reaction: rotate the nose back along the wall
+        const wallYaw = Math.atan2(proj.tangent.x, proj.tangent.z);
+        let dYaw = Math.atan2(Math.sin(wallYaw - vehicle.yaw), Math.cos(wallYaw - vehicle.yaw));
+        if (Math.abs(dYaw) > Math.PI / 2) dYaw = Math.atan2(Math.sin(wallYaw + Math.PI - vehicle.yaw), Math.cos(wallYaw + Math.PI - vehicle.yaw));
+        vehicle.yawRate = (vehicle.yawRate || 0) * 0.4 + dYaw * Math.min(4, outward * 0.25);
+        if (outward > 3 && callbacks.onWallHit) {
+          callbacks.onWallHit({ vehicle, intensity: Math.min(1, outward / 22), point: vehicle.position.clone().addScaledVector(proj.right, sign * 1.0).setY(vehicle.position.y + 0.6) });
         }
       }
     }
 
-    // 2. Ramp interaction & airborne stunt launch
-    let rampSurfaceY = roadY;
-    for (const ramp of track.ramps) {
-      const dx = vehicle.position.x - ramp.position.x;
-      const dz = vehicle.position.z - ramp.position.z;
-      const localForward = dx * ramp.forward.x + dz * ramp.forward.z;
-      const localRight = dx * ramp.right.x + dz * ramp.right.z;
-
-      if (Math.abs(localRight) <= ramp.width * 0.55 && Math.abs(localForward) <= ramp.length * 0.55) {
-        const rampProgress = THREE.MathUtils.clamp((localForward + ramp.length * 0.5) / ramp.length, 0, 1);
-        const h = roadY + rampProgress * ramp.height;
-        if (h > rampSurfaceY) rampSurfaceY = h;
-
-        // Launch at top lip of ramp when moving fast enough
-        if (rampProgress > 0.78 && vehicle.speedKmh > 95 && vehicle.verticalVelocity < 7.5) {
-          const speedBoost = THREE.MathUtils.clamp(vehicle.speedKmh / 240, 0.7, 1.55);
-          vehicle.verticalVelocity = (11.5 + ramp.height * 2.1) * speedBoost;
-          vehicle.isAirborne = true;
-
-          // Trigger Barrel Roll or Flat Spin stunt based on ramp type or drift state
-          if (ramp.type === 'barrel' && !vehicle.activeStunt) {
-            vehicle.startStunt('BARREL ROLL', 1);
-          } else if (vehicle.isDrifting && !vehicle.activeStunt) {
-            vehicle.startStunt('360 FLAT SPIN', 1);
-          } else if (!vehicle.activeStunt) {
-            vehicle.startStunt('AIRBORNE JUMP', 0);
-          }
-
-          if (callbacks.onRampLaunch) {
-            callbacks.onRampLaunch({ vehicle, ramp });
-          }
-        }
-      }
-    }
-
-    // 3. Vertical elevation / landing resolution
-    const groundY = rampSurfaceY + 0.55;
-    if (vehicle.position.y <= groundY && vehicle.verticalVelocity <= 0) {
-      const wasAirborne = vehicle.isAirborne && vehicle.airTime > 0.35;
-      vehicle.position.y = groundY;
-      vehicle.verticalVelocity = 0;
-      vehicle.isAirborne = false;
-
-      if (wasAirborne && callbacks.onLanding) {
-        const result = vehicle.completeStunt();
-        if (result) {
-          callbacks.onLanding({ vehicle, stunt: result });
-        }
-      } else {
-        vehicle.airTime = 0;
-      }
-    } else if (vehicle.position.y > groundY + 0.15) {
-      vehicle.isAirborne = true;
-    }
-
-    // 4. Nitro pickup canisters on track
+    // Nitro pickups
     for (const pickup of track.nitroPickups) {
       if (pickup.cooldown > 0) continue;
-      const distSq =
-        (vehicle.position.x - pickup.position.x) ** 2 +
-        (vehicle.position.z - pickup.position.z) ** 2;
-      if (distSq < 9.0) {
+      const d2 = (vehicle.position.x - pickup.position.x) ** 2 + (vehicle.position.z - pickup.position.z) ** 2;
+      if (d2 < 9.0 && Math.abs(vehicle.position.y + 1 - pickup.position.y) < 3) {
         pickup.cooldown = 8.0;
         if (pickup.mesh) pickup.mesh.visible = false;
+        if (pickup.onCollect) pickup.onCollect();
         vehicle.nitro.addCharge(pickup.amount || 32);
-        if (callbacks.onPickup) {
-          callbacks.onPickup({ vehicle, pickup });
-        }
+        if (callbacks.onPickup) callbacks.onPickup({ vehicle, pickup });
       }
     }
+  }
 
-    vehicle.syncToPhysicsBody();
+  _respawn(vehicle, track, proj) {
+    const s = track.getSampleAt(proj.t);
+    const speed = Math.max(25, vehicle.speedMs * 0.5);
+    const yaw = Math.atan2(s.tangent.x, s.tangent.z);
+    const lat = THREE.MathUtils.clamp(proj.lateralOffset, -4, 4);
+    vehicle.setPose(s.point.x + s.right.x * lat, s.point.y + 0.4, s.point.z + s.right.z * lat, yaw);
+    vehicle.velocity.set(s.tangent.x * speed, 0, s.tangent.z * speed);
   }
 }
