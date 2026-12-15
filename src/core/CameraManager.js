@@ -124,7 +124,8 @@ export class CameraManager {
       v.root.updateMatrixWorld();
       const eye = this._tmpA || (this._tmpA = new THREE.Vector3());
       const look = this._tmpB || (this._tmpB = new THREE.Vector3());
-      eye.set(0, v.rig.dims.height * 0.82, v.rig.dims.length * 0.12).applyMatrix4(v.root.matrixWorld);
+      // bonnet cam: ahead of the windscreen, so the 3D dashboard (static gauges) never fills the screen
+      eye.set(0, v.rig.dims.height * 0.92, v.rig.dims.length * 0.3).applyMatrix4(v.root.matrixWorld);
       look.set(0, v.rig.dims.height * 0.7, 30).applyMatrix4(v.root.matrixWorld);
       this.camera.position.copy(eye);
       this.camera.up.set(0, 1, 0);

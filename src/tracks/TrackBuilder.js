@@ -290,7 +290,8 @@ export class RaceTrack {
       normalScale: new THREE.Vector2(sp.wet ? 0.18 : 0.4, sp.wet ? 0.18 : 0.4),
       roughness: 1,
       metalness: 0,
-      envMapIntensity: sp.wet ? 0.38 : 0.45
+      // the Tokyo HDRI holds very bright city lights: even at 0.1 its puddle reflections read as a golden glare
+      envMapIntensity: sp.wet ? 0 : 0.45
     });
     // top surface (2 verts across), u across corridor, v along length
     const L = this.frames(-W);
@@ -362,7 +363,8 @@ export class RaceTrack {
     const type = this.spec.barrier || 'jersey';
     const W = this.wallHalfWidth;
     const concrete = new THREE.MeshStandardMaterial({ map: getConcreteTexture(this.spec.barrierTint || '#a3a39e'), roughness: 0.85 });
-    const steel = new THREE.MeshStandardMaterial({ color: 0xb9c0c8, metalness: 0.85, roughness: 0.35 });
+    // brushed, not mirror: a smooth rail turns into a long white streak under bloom at bonnet height
+    const steel = new THREE.MeshStandardMaterial({ color: 0xa9b0b8, metalness: 0.7, roughness: 0.62 });
     const reflector = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: new THREE.Color(this.spec.reflectorColor || '#ffb000'), emissiveIntensity: 0.6 });
     const geosC = [], geosS = [], geosR = [];
     const postM = [];

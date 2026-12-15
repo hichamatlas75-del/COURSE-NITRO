@@ -7,20 +7,24 @@
 
 import * as THREE from 'three';
 import { RaceTrack } from './TrackBuilder.js';
-import { seeded, Occupancy, roadClear, scatter, buildTowers, buildLamps, buildGantries, buildNeonSigns } from './TrackDecor.js';
+import { seeded, Occupancy, roadClear, scatter, buildTowers, buildLamps, buildGantries, buildNeonSigns, towerTiers, buildTowerDressing } from './TrackDecor.js';
 
 export function buildTokyoNight(assetManager, sceneManager, physicsWorld) {
-  sceneManager.setEnvironment({ key: 'tokyo', hdr: 'assets/env/env_tokyo_1k.hdr', background: '#03040a', exposure: 1.1, envIntensity: 0.6, envRotation: 1.2 });
+  // night sky with the city's light pollution glowing on the horizon
+  sceneManager.setEnvironment({
+    key: 'tokyo', hdr: 'assets/env/env_tokyo_1k.hdr', exposure: 1.15, envIntensity: 0.5, envRotation: 1.2,
+    gradient: [[0, '#03040c'], [0.3, '#0a0d26'], [0.44, '#241a4a'], [0.5, '#5a2c5c'], [0.52, '#2a1830'], [1, '#07060c']]
+  });
   sceneManager.setAtmosphere({
-    fogColor: '#0a0c1a',
-    fogDensity: 0.0021,
-    sunColor: '#9db6ff',
-    sunIntensity: 0.75,
+    fogColor: '#1c1838',
+    fogDensity: 0.0017,
+    sunColor: '#a9c0ff',
+    sunIntensity: 0.9,
     sunDirection: new THREE.Vector3(-0.4, 0.8, 0.3),
-    hemiSky: '#2b3c80',
-    hemiGround: '#120914',
-    hemiIntensity: 0.4,
-    bloom: { strength: 0.75, radius: 0.5, threshold: 0.85 }
+    hemiSky: '#4a5cb0',
+    hemiGround: '#2a1430',
+    hemiIntensity: 0.75,
+    bloom: { strength: 0.7, radius: 0.5, threshold: 0.88 }
   });
 
   const track = new RaceTrack({
@@ -62,9 +66,9 @@ export function buildTokyoNight(assetManager, sceneManager, physicsWorld) {
 
   // Lit towers flanking the expressway
   const towers = [];
-  for (const c of scatter(track, { every: 26, min: 26, max: 170, rand, count: 2 })) {
+  for (const c of scatter(track, { every: 22, min: 24, max: 190, rand, count: 3 })) {
     if (rand() > 0.55 + dens * 0.45) continue;
-    const w = 14 + rand() * 18, d = 14 + rand() * 18;
+    const w = 12 + rand() * 20, d = 12 + rand() * 20;
     const near = track.projectPoint({ x: c.x, y: 0, z: c.z });
     const r = Math.max(w, d) * 0.75;
     if (near.distance < track.wallHalfWidth + 6 + r || !occ.free(c.x, c.z, r)) continue;
@@ -72,11 +76,17 @@ export function buildTokyoNight(assetManager, sceneManager, physicsWorld) {
     const h = 18 + rand() * 50 + Math.min(1, near.distance / 160) * rand() * 90;
     towers.push({ x: c.x, y: -1.2, z: c.z, yaw: c.yaw, w, d, h, dist: near.distance, near });
   }
-  track.stats.instances += buildTowers(track, g, towers, {
+  // setbacks + lit podiums turn plain boxes into stepped skyscrapers
+  const tiers = towerTiers(towers, rand);
+  track.stats.instances += buildTowers(track, g, towers.concat(tiers.filter((t) => !t.podium)), {
     palettes: [['#ffd9a0', '#fff1d6'], ['#9fd8ff', '#d6f0ff'], ['#ffd9a0', '#ff9ec8', '#9fd8ff']],
     emissiveIntensity: 1.5,
     litRatio: 0.5
   });
+  track.stats.instances += buildTowers(track, g, tiers.filter((t) => t.podium), {
+    palettes: [['#ffe2b0', '#ffffff', '#ffb36b']], emissiveIntensity: 1.6, litRatio: 0.85, rows: 4, cols: 8, tileW: 4, tileH: 4.5, castShadow: false
+  });
+  track.stats.instances += buildTowerDressing(track, g, towers, rand);
 
   // Distant skyline ring (silhouettes with lit windows; no shadows)
   const center = new THREE.Vector3();
@@ -89,7 +99,9 @@ export function buildTokyoNight(assetManager, sceneManager, physicsWorld) {
     const R = 820 + rand() * 260;
     sky.push({ x: center.x + Math.cos(a) * R, y: -1.2, z: center.z + Math.sin(a) * R, yaw: -a, w: 40 + rand() * 50, d: 40 + rand() * 40, h: 70 + rand() * 200 });
   }
-  track.stats.instances += buildTowers(track, g, sky, { palettes: [['#ffcf8a', '#bfe3ff']], emissiveIntensity: 1.2, litRatio: 0.35, castShadow: false, tileW: 6, tileH: 4.5 });
+  const skyTiers = towerTiers(sky, rand).filter((t) => !t.podium);
+  track.stats.instances += buildTowers(track, g, sky.concat(skyTiers), { palettes: [['#ffcf8a', '#bfe3ff']], emissiveIntensity: 1.2, litRatio: 0.35, castShadow: false, tileW: 6, tileH: 4.5 });
+  track.stats.instances += buildTowerDressing(track, g, sky, rand, { ledRatio: 0.3 });
 
   // Neon blade signs on the towers' road-facing faces
   const signs = [];

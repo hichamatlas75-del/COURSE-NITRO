@@ -285,3 +285,84 @@ export function buildOverpass(track, group, { t, height = 9.5, width = 14, span 
   }
   group.add(root);
 }
+
+/**
+ * Silhouette dressing for box towers: setback tiers + podiums (returned as extra facade placements),
+ * roof parapets, rooftop plant, antennas with red aviation beacons and vertical LED edge strips.
+ * Everything below is instanced: 5 draw calls whatever the tower count.
+ */
+export function towerTiers(towers, rand) {
+  const extra = [];
+  for (const t of towers) {
+    const c = Math.cos(t.yaw), s = Math.sin(t.yaw);
+    if (t.h > 34 && rand() < 0.7) {
+      // one or two setbacks, offset towards the back so the skyline is not symmetric
+      let w = t.w, d = t.d, y = t.y + t.h, h = t.h;
+      const tiers = t.h > 70 && rand() < 0.5 ? 2 : 1;
+      for (let k = 0; k < tiers; k++) {
+        w *= 0.62 + rand() * 0.16; d *= 0.62 + rand() * 0.16; h *= 0.22 + rand() * 0.18;
+        const ox = (rand() - 0.5) * (t.w - w) * 0.5;
+        extra.push({ x: t.x + ox * c, y, z: t.z - ox * s, yaw: t.yaw, w, d, h });
+        y += h;
+      }
+      t.top = { y, w, d, x: extra[extra.length - 1].x, z: extra[extra.length - 1].z };
+    }
+    if (t.dist !== undefined && t.dist < 110 && rand() < 0.75) {
+      // lit podium at street level (shops / lobby)
+      extra.push({ x: t.x, y: t.y, z: t.z, yaw: t.yaw, w: t.w + 5, d: t.d + 5, h: 5 + rand() * 4, podium: true });
+    }
+    if (!t.top) t.top = { y: t.y + t.h, w: t.w, d: t.d, x: t.x, z: t.z };
+  }
+  return extra;
+}
+
+export function buildTowerDressing(track, group, towers, rand, { ledColors = ['#00e5ff', '#ff2a8a', '#ffb020', '#9b5cff'], ledRatio = 0.45 } = {}) {
+  const parapets = [], plant = [], masts = [], beacons = [], leds = [], ledCols = [];
+  for (const t of towers) {
+    const top = t.top || { y: t.y + t.h, w: t.w, d: t.d, x: t.x, z: t.z };
+    const c = Math.cos(t.yaw), s = Math.sin(t.yaw);
+    const at = (lx, lz) => [top.x + lx * c + lz * s, top.z - lx * s + lz * c];
+    parapets.push(trs(top.x, top.y, top.z, t.yaw, top.w + 0.6, 1.1, top.d + 0.6));
+    // rooftop plant: AC units / water tanks
+    const units = 1 + Math.floor(rand() * 3);
+    for (let i = 0; i < units; i++) {
+      const [px, pz] = at((rand() - 0.5) * top.w * 0.6, (rand() - 0.5) * top.d * 0.6);
+      plant.push(trs(px, top.y, pz, t.yaw, 2 + rand() * 3, 1.5 + rand() * 2.5, 2 + rand() * 3));
+    }
+    if (top.y - t.y > 45 && rand() < 0.65) {
+      const mh = 6 + rand() * 14;
+      masts.push(trs(top.x, top.y, top.z, 0, 1, mh, 1));
+      beacons.push(trs(top.x, top.y + mh, top.z, 0, 1, 1, 1));
+    }
+    // LED strips on the two street-facing vertical edges (full height of the main shaft)
+    if (rand() < ledRatio) {
+      const col = new THREE.Color(ledColors[Math.floor(rand() * ledColors.length)]);
+      for (const sx of [-1, 1]) {
+        const lx = sx * (t.w / 2 + 0.05), lz = t.d / 2 + 0.05;
+        const px = t.x + lx * c + lz * s, pz = t.z - lx * s + lz * c;
+        leds.push(trs(px, t.y + 6, pz, t.yaw, 0.35, t.h - 6, 0.35));
+        ledCols.push(col);
+      }
+      // crown band
+      leds.push(trs(t.x, t.y + t.h - 0.6, t.z, t.yaw, t.w + 0.25, 0.45, t.d + 0.25));
+      ledCols.push(col);
+    }
+  }
+  const box = () => new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+  const dark = new THREE.MeshStandardMaterial({ color: 0x2c3038, roughness: 0.8, metalness: 0.2 });
+  const plantMat = new THREE.MeshStandardMaterial({ color: 0x5a5f68, roughness: 0.6, metalness: 0.4 });
+  group.add(makeInstanced(box(), dark, parapets));
+  group.add(makeInstanced(box(), plantMat, plant));
+  if (masts.length) {
+    group.add(makeInstanced(new THREE.CylinderGeometry(0.12, 0.25, 1, 6).translate(0, 0.5, 0), plantMat, masts));
+    group.add(makeInstanced(new THREE.SphereGeometry(0.55, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 0.25, 0.2) }), beacons));
+  }
+  if (leds.length) {
+    const ledMesh = makeInstanced(box(), new THREE.MeshBasicMaterial({ color: 0xffffff }), leds);
+    // over-bright instance colors so the strips bloom like LEDs
+    ledCols.forEach((col, i) => ledMesh.setColorAt(i, col.clone().multiplyScalar(2.2)));
+    ledMesh.instanceColor.needsUpdate = true;
+    group.add(ledMesh);
+  }
+  return parapets.length + plant.length + masts.length + beacons.length + leds.length;
+}

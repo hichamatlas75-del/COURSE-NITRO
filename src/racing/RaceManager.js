@@ -145,7 +145,7 @@ export class RaceManager {
     }
 
     // Configure camera & audio
-    const camMode = this.saveManager.data.settings.cameraMode === 'HOOD' ? 'RACE_HOOD' : 'RACE_CHASE';
+    const camMode = 'RACE_CHASE'; // every race opens on the chase cam; CAM switches during the race
     this.cameraManager.setMode(camMode);
     this.cameraManager.snapToVehicle(this.playerVehicle);
     this.audioManager.startEngine();

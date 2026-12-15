@@ -3,7 +3,7 @@
  * Uses relative paths so it works cleanly on GitHub Pages subpaths.
  */
 
-const CACHE_NAME = 'asphalt-royal-v2.0.0';
+const CACHE_NAME = 'asphalt-royal-v2.0.1';
 
 const CORE_ASSETS = [
   './',

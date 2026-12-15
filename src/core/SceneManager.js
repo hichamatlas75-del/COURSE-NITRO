@@ -268,11 +268,33 @@ export class SceneManager {
     } else if (spec.background === 'hdr' && cached.hdr) {
       this.scene.background = cached.hdr;
       this.scene.backgroundBlurriness = spec.blur ?? 0;
+    } else if (spec.gradient) {
+      this.scene.background = this._gradientSky(spec.key, spec.gradient);
+      this.scene.backgroundIntensity = 1;
+      this.scene.backgroundRotation.set(0, 0, 0);
     } else {
       this.scene.background = new THREE.Color(spec.background || '#07090f');
     }
     this.renderer.toneMappingExposure = spec.exposure ?? 1.0;
     this.currentEnvKey = spec.key;
+  }
+
+  /** Night sky as a vertical gradient (zenith to horizon glow), equirect-mapped. stops: [[0..1 from zenith, color]] */
+  _gradientSky(key, stops) {
+    this._gradCache = this._gradCache || new Map();
+    if (this._gradCache.has(key)) return this._gradCache.get(key);
+    const c = document.createElement('canvas');
+    c.width = 4; c.height = 512;
+    const ctx = c.getContext('2d');
+    const gr = ctx.createLinearGradient(0, 0, 0, 512);
+    for (const [t, col] of stops) gr.addColorStop(t, col);
+    ctx.fillStyle = gr;
+    ctx.fillRect(0, 0, 4, 512);
+    const tex = new THREE.CanvasTexture(c);
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    this._gradCache.set(key, tex);
+    return tex;
   }
 
   setAtmosphere({ fogColor, fogDensity, sunColor, sunIntensity, sunDirection, hemiSky, hemiGround, hemiIntensity, bloom }) {

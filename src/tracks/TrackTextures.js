@@ -196,27 +196,64 @@ export function getConcreteTexture(tint = '#9a9a96') {
 /** Facade: lit windows (emissive) + dark frame (map). Returns { map, emissiveMap }. */
 export function getFacadeTextures(key, palette, litRatio = 0.45, cols = 8, rows = 16, glass = false) {
   if (cache.has('fac' + key)) return cache.get('fac' + key);
-  const W = 256, H = 512;
-  const r = rng(key.length * 991 + palette.length);
+  const W = 512, H = 1024;
+  const r = rng(key.length * 991 + palette.length * 37 + Math.round(litRatio * 100));
   const cm = canvas(W, H), ce = canvas(W, H);
   const m = cm.getContext('2d'), e = ce.getContext('2d');
-  m.fillStyle = glass ? '#2a3a4a' : '#15171c';
+  // wall: concrete / dark cladding with a slight vertical gradient so faces are not flat
+  const wall = m.createLinearGradient(0, 0, 0, H);
+  wall.addColorStop(0, glass ? '#33465a' : '#262a33');
+  wall.addColorStop(1, glass ? '#223040' : '#1a1d24');
+  m.fillStyle = wall;
   m.fillRect(0, 0, W, H);
   e.fillStyle = '#000';
   e.fillRect(0, 0, W, H);
   const cw = W / cols, ch = H / rows;
   for (let y = 0; y < rows; y++) {
+    // floor slab band
+    m.fillStyle = glass ? 'rgba(170,190,210,0.35)' : 'rgba(120,124,132,0.55)';
+    m.fillRect(0, y * ch, W, ch * 0.12);
+    // whole floors of office strip lighting now and then
+    const officeFloor = r() < litRatio * 0.35;
+    const floorColor = palette[Math.floor(r() * palette.length)];
     for (let x = 0; x < cols; x++) {
-      const gx = x * cw + cw * 0.14, gy = y * ch + ch * 0.18, gw = cw * 0.72, gh = ch * 0.6;
-      m.fillStyle = glass ? `rgba(${120 + r() * 40},${150 + r() * 40},${175 + r() * 40},1)` : '#0b0d12';
+      const gx = x * cw + cw * 0.08, gy = y * ch + ch * 0.2, gw = cw * 0.84, gh = ch * 0.66;
+      // glazing with a sky reflection gradient
+      const gl = m.createLinearGradient(gx, gy, gx + gw, gy + gh);
+      gl.addColorStop(0, glass ? '#5a7690' : '#1b2230');
+      gl.addColorStop(1, glass ? '#1c2a3a' : '#07090d');
+      m.fillStyle = gl;
       m.fillRect(gx, gy, gw, gh);
-      if (r() < litRatio) {
-        e.fillStyle = palette[Math.floor(r() * palette.length)];
-        e.globalAlpha = 0.45 + r() * 0.55;
-        e.fillRect(gx, gy, gw, gh);
+      const lit = officeFloor || r() < litRatio;
+      if (lit) {
+        const c = officeFloor ? floorColor : palette[Math.floor(r() * palette.length)];
+        const a = officeFloor ? 0.75 : 0.35 + r() * 0.65;
+        // interior light, brighter at the ceiling, blinds sometimes half drawn
+        const blind = r() < 0.3 ? gh * (0.25 + r() * 0.45) : 0;
+        const li = e.createLinearGradient(0, gy + blind, 0, gy + gh);
+        li.addColorStop(0, c);
+        li.addColorStop(1, 'rgba(0,0,0,0.25)');
+        e.globalAlpha = a;
+        e.fillStyle = li;
+        e.fillRect(gx, gy + blind, gw, gh - blind);
+        if (blind) { e.globalAlpha = a * 0.35; e.fillStyle = c; e.fillRect(gx, gy, gw, blind); }
+        m.fillStyle = 'rgba(255,240,210,0.18)';
+        m.fillRect(gx, gy, gw, gh);
       }
+      // mullion splitting each bay in two panes + frame
+      m.fillStyle = glass ? 'rgba(200,215,230,0.6)' : '#3a3f49';
+      m.fillRect(gx + gw / 2 - 1.5, gy, 3, gh);
+      e.globalAlpha = 1;
+      e.fillStyle = '#000';
+      e.fillRect(gx + gw / 2 - 1.5, gy, 3, gh);
+      m.strokeStyle = glass ? 'rgba(210,225,240,0.5)' : '#323640';
+      m.lineWidth = 2;
+      m.strokeRect(gx, gy, gw, gh);
     }
   }
+  // vertical pilasters every two bays
+  m.fillStyle = glass ? 'rgba(190,205,220,0.25)' : 'rgba(70,74,84,0.8)';
+  for (let x = 0; x <= cols; x += 2) m.fillRect(x * cw - 3, 0, 6, H);
   e.globalAlpha = 1;
   const out = { map: finish(new THREE.CanvasTexture(cm)), emissiveMap: finish(new THREE.CanvasTexture(ce)) };
   cache.set('fac' + key, out);

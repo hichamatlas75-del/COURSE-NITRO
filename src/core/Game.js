@@ -115,7 +115,8 @@ export class Game {
   _applyMobileSettings(settings) {
     const mobile = isMobileDevice();
     const steeringMode = settings.touchSteering || 'TILT';
-    const autoGas = mobile ? (settings.autoGas !== false) : Boolean(settings.autoGas);
+    // tilt mode has no gas button, so it must always accelerate on its own
+    const autoGas = mobile ? (steeringMode === 'TILT' || settings.autoGas !== false) : Boolean(settings.autoGas);
     const tiltEnabled = mobile && steeringMode === 'TILT';
 
     this.inputManager.configureMobile({
@@ -255,6 +256,11 @@ export class Game {
       window.removeEventListener('pointerdown', unlockAudio);
       window.removeEventListener('keydown', unlockAudio);
     };
+    // mobile browsers suspend audio (fullscreen switch, call, app switch): resume on every later touch
+    const resumeAudio = () => { const c = this.audioManager.ctx; if (c && c.state !== 'running') c.resume().catch(() => {}); };
+    window.addEventListener('touchend', resumeAudio, { passive: true });
+    window.addEventListener('pointerdown', resumeAudio, { passive: true });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) resumeAudio(); });
     window.addEventListener('pointerdown', unlockAudio);
     window.addEventListener('keydown', unlockAudio);
   }

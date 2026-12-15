@@ -4,8 +4,14 @@
  * Synthesizes dynamic engine RPM, nitro afterburner, drift tire screech, collisions, jumps & UI SFX.
  */
 
+import { isMobileDevice } from '../config.js';
+
 export class AudioManager {
   constructor(settings = {}) {
+    // phone speakers cannot reproduce the engine's low firing frequencies: louder and brighter there
+    this.mobile = isMobileDevice();
+    this.engineBoost = this.mobile ? 2.4 : 1.5;
+    this.filterFloor = this.mobile ? 900 : 520;
     this.ctx = null;
     this.masterGain = null;
     this.engineGain = null;
@@ -41,7 +47,11 @@ export class AudioManager {
 
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = this.muted ? 0 : this.masterVolume;
-      this.masterGain.connect(this.ctx.destination);
+      this.limiter = this.ctx.createDynamicsCompressor();
+      this.limiter.threshold.value = -10;
+      this.limiter.ratio.value = 8;
+      this.masterGain.connect(this.limiter);
+      this.limiter.connect(this.ctx.destination);
 
       this.engineGain = this.ctx.createGain();
       this.engineGain.gain.value = 0;
@@ -90,7 +100,7 @@ export class AudioManager {
     this.engineOsc3.setPeriodicWave(wave);
     this.engineOsc3.frequency.value = 60.7;
     const g1 = ctx.createGain(); g1.gain.value = 0.55;
-    const g2 = ctx.createGain(); g2.gain.value = 0.5;
+    const g2 = ctx.createGain(); g2.gain.value = this.mobile ? 0.18 : 0.5; // sub octave is inaudible on a phone
     const g3 = ctx.createGain(); g3.gain.value = 0.3;
     this.engineShaper = ctx.createWaveShaper();
     const curve = new Float32Array(1024);
@@ -103,7 +113,13 @@ export class AudioManager {
     this.engineOsc1.connect(g1); this.engineOsc2.connect(g2); this.engineOsc3.connect(g3);
     g1.connect(this.engineShaper); g2.connect(this.engineShaper); g3.connect(this.engineShaper);
     this.engineShaper.connect(this.engineFilter);
-    this.engineFilter.connect(this.engineGain);
+    // presence: lift the upper harmonics (the part small speakers can play)
+    this.enginePresence = ctx.createBiquadFilter();
+    this.enginePresence.type = 'highshelf';
+    this.enginePresence.frequency.value = 350;
+    this.enginePresence.gain.value = this.mobile ? 14 : 4;
+    this.engineFilter.connect(this.enginePresence);
+    this.enginePresence.connect(this.engineGain);
     // intake / induction noise follows RPM
     this.intakeFilter = ctx.createBiquadFilter();
     this.intakeFilter.type = 'bandpass';
@@ -187,7 +203,7 @@ export class AudioManager {
     this.init();
     this.running = true;
     if (this.ctx && this.engineGain) {
-      this.engineGain.gain.setTargetAtTime(this.engineVolume * 0.14, this.ctx.currentTime, 0.12);
+      this.engineGain.gain.setTargetAtTime(this.engineVolume * 0.14 * this.engineBoost, this.ctx.currentTime, 0.12);
     }
   }
 
@@ -212,8 +228,8 @@ export class AudioManager {
     this.engineOsc1.frequency.setTargetAtTime(fire, now, 0.025);
     this.engineOsc3.frequency.setTargetAtTime(fire * 1.012, now, 0.025);
     this.engineOsc2.frequency.setTargetAtTime(fire / 2, now, 0.025);
-    this.engineFilter.frequency.setTargetAtTime(380 + r * 2600 * (0.45 + load * 0.55), now, 0.04);
-    this.engineGain.gain.setTargetAtTime(this.engineVolume * (0.1 + load * 0.1 + r * 0.06), now, 0.05);
+    this.engineFilter.frequency.setTargetAtTime(this.filterFloor + r * 2600 * (0.45 + load * 0.55), now, 0.04);
+    this.engineGain.gain.setTargetAtTime(this.engineVolume * this.engineBoost * (0.1 + load * 0.1 + r * 0.06), now, 0.05);
     this.intakeFilter.frequency.setTargetAtTime(500 + r * 2200, now, 0.05);
     this.intakeGain.gain.setTargetAtTime(load * (0.05 + r * 0.12), now, 0.05);
     this.turboOsc.frequency.setTargetAtTime(1800 + r * 2600, now, 0.15);
@@ -242,7 +258,7 @@ export class AudioManager {
     this._ducked = now + 0.09;
     this.engineGain.gain.cancelScheduledValues(now);
     this.engineGain.gain.setTargetAtTime(this.engineVolume * 0.05, now, 0.015);
-    this.engineGain.gain.setTargetAtTime(this.engineVolume * 0.2, now + 0.1, 0.04);
+    this.engineGain.gain.setTargetAtTime(this.engineVolume * 0.2 * this.engineBoost, now + 0.1, 0.04);
     if (dir === 'up' && throttle > 0.5) this._crackle(now + 0.02, 3);
     if (dir === 'down') this._crackle(now, 2);
   }
