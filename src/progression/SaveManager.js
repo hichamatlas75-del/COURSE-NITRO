@@ -41,7 +41,8 @@ export function createDefaultSave() {
       sfxVolume: 0.85,
       showMinimap: true,
       cameraMode: 'CHASE', // CHASE | DYNAMIC | HOOD
-      touchSteering: 'TILT', // TILT (phone sensor) | BUTTONS
+      touchSteering: 'BUTTONS', // BUTTONS (on-screen left/right) | TILT (phone sensor)
+      steerChosen: false,
       autoGas: mobile,
       tiltSensitivity: 1.0
     }
@@ -80,6 +81,9 @@ export class SaveManager {
         ...(parsed.settings || {}),
         // v2 graphics engine: previous saves move to hardware auto-detection once
         quality: parsed.settings && parsed.settings.gfxV2 ? parsed.settings.quality : 'AUTO',
+        // on-screen buttons became the default: older saves (TILT stored as the old default) move to it once,
+        // unless the player picked a steering mode themselves
+        touchSteering: parsed.settings && parsed.settings.steerChosen ? parsed.settings.touchSteering : 'BUTTONS',
         gfxV2: true
       },
       carCustomizations: {

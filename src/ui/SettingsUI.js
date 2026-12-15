@@ -135,7 +135,7 @@ export class SettingsUI {
       b.addEventListener('click', () => {
         this.audio.playClick();
         const touchSteering = b.getAttribute('data-steer');
-        const updated = this.saveManager.updateSettings({ touchSteering });
+        const updated = this.saveManager.updateSettings({ touchSteering, steerChosen: true });
         this.callbacks.onSettingsChanged(updated);
         this.render();
       });

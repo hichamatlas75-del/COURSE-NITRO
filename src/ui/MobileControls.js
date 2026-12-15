@@ -57,12 +57,12 @@ export class MobileControls {
         <div class="touch-right-pad">
           ${!isTilt ? `
             <div class="touch-action-row">
+              <button class="touch-btn touch-brake" data-touch="brake" aria-label="Freiner">FREIN</button>
               <button class="touch-btn touch-drift" data-touch="drift" aria-label="Drift">DRIFT</button>
-              <button class="touch-btn touch-nitro" data-touch="nitro" aria-label="Nitro">NITRO</button>
             </div>
             <div class="touch-pedal-row">
-              <button class="touch-btn touch-brake" data-touch="brake" aria-label="Freiner">FREIN</button>
               ${!this.autoGas ? `<button class="touch-btn touch-gas" data-touch="accelerate" aria-label="Accélérer">GAZ</button>` : ''}
+              <button class="touch-btn touch-nitro touch-nitro-xl" data-touch="nitro" aria-label="Nitro">NITRO</button>
             </div>
           ` : `
             <button class="touch-btn touch-nitro touch-nitro-xl" data-touch="nitro" aria-label="Nitro">NITRO</button>
@@ -75,6 +75,8 @@ export class MobileControls {
       const action = btn.getAttribute('data-touch');
       const down = (e) => {
         e.preventDefault();
+        // keep the press while the thumb drifts a little off the button
+        try { btn.setPointerCapture(e.pointerId); } catch (_) {}
         btn.classList.add('pressed');
         this.inputManager.setTouchInput(action, true);
       };

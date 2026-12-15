@@ -580,3 +580,20 @@ body:has(.touch-controls) .tilt-status-bar { top: calc(max(8px, env(safe-area-in
   body:has(.touch-controls) .speedo-gear { font-size: 1.1rem; min-width: 26px; bottom: 6%; }
   body:has(.touch-controls) .nitro-tiers { font-size: 0.5rem; letter-spacing: 0.1em; }
 }
+
+/* On-screen steering (default on mobile): big thumb targets, left hand steers, right hand brake/drift/nitro */
+.mode-buttons .touch-steer {
+  min-width: 96px;
+  min-height: 88px;
+  border-radius: 18px;
+  font-size: 1.8rem;
+  border-color: rgba(255, 255, 255, 0.4);
+}
+.mode-buttons .touch-left-pad { gap: 14px; }
+.mode-buttons .touch-right-pad { gap: 10px; }
+.mode-buttons .touch-action-row .touch-btn { min-width: 64px; min-height: 52px; font-size: 0.78rem; }
+@media (max-height: 430px) and (orientation: landscape) {
+  .mode-buttons .touch-steer { min-width: 84px; min-height: 78px; }
+  .mode-buttons .touch-nitro-xl { min-width: 84px; min-height: 78px; }
+}
+body:has(.mode-buttons) .hud-bottom { margin: 0 max(150px, 20vw) 0 max(210px, 28vw); }
