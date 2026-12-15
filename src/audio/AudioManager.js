@@ -16,6 +16,10 @@ export class AudioManager {
     this.masterGain = null;
     this.engineGain = null;
     this.sfxGain = null;
+    this.musicGain = null;
+    this.musicTimer = null;
+    this.musicStep = 0;
+    this.musicVolume = settings.musicVolume ?? 0.22;
 
     this.engineOsc1 = null;
     this.engineOsc2 = null;
@@ -60,6 +64,10 @@ export class AudioManager {
       this.sfxGain = this.ctx.createGain();
       this.sfxGain.gain.value = this.sfxVolume;
       this.sfxGain.connect(this.masterGain);
+
+      this.musicGain = this.ctx.createGain();
+      this.musicGain.gain.value = 0;
+      this.musicGain.connect(this.masterGain);
 
       this._setupContinuousLoops();
       return true;
@@ -197,11 +205,56 @@ export class AudioManager {
     if (this.sfxGain) {
       this.sfxGain.gain.setTargetAtTime(this.sfxVolume, now, 0.04);
     }
+    if (this.musicGain) this.musicGain.gain.setTargetAtTime(this.musicVolume, now, 0.25);
+  }
+
+  /** Original, lightweight synth soundtrack. No external files; works offline in the PWA. */
+  startMusic() {
+    if (!this.ctx || !this.musicGain || this.musicTimer) return;
+    const ctx = this.ctx;
+    this.musicGain.gain.setTargetAtTime(this.musicVolume, ctx.currentTime, 0.8);
+    const scale = [0, 3, 7, 10, 7, 3, 5, 10, 12, 10, 7, 3, 2, 5, 9, 5];
+    const root = 55; // A1 foundation, notes form a minor cinematic racing motif
+    const playStep = () => {
+      if (!this.ctx || this.ctx.state !== 'running' || !this.musicGain) return;
+      const now = ctx.currentTime;
+      const semitone = scale[this.musicStep % scale.length];
+      this.musicStep++;
+      const freq = root * Math.pow(2, semitone / 12);
+      const osc = ctx.createOscillator();
+      const tone = ctx.createGain();
+      const filter = ctx.createBiquadFilter();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq * 2, now);
+      filter.type = 'lowpass'; filter.frequency.value = 1250;
+      tone.gain.setValueAtTime(0.0001, now);
+      tone.gain.exponentialRampToValueAtTime(0.11, now + 0.035);
+      tone.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+      osc.connect(filter); filter.connect(tone); tone.connect(this.musicGain);
+      osc.start(now); osc.stop(now + 0.45);
+      // Soft bass pulse every four beats adds momentum without masking engine/SFX.
+      if (this.musicStep % 4 === 1) {
+        const bass = ctx.createOscillator(); const bg = ctx.createGain();
+        bass.type = 'sine'; bass.frequency.value = root / 2;
+        bg.gain.setValueAtTime(0.0001, now); bg.gain.exponentialRampToValueAtTime(0.13, now + 0.025);
+        bg.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
+        bass.connect(bg); bg.connect(this.musicGain); bass.start(now); bass.stop(now + 0.34);
+      }
+    };
+    playStep();
+    this.musicTimer = setInterval(playStep, 360);
+  }
+
+  stopMusic() {
+    if (this.musicTimer) clearInterval(this.musicTimer);
+    this.musicTimer = null;
+    if (this.ctx && this.musicGain) this.musicGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2);
   }
 
   startEngine() {
     this.init();
     this.running = true;
+    this.startMusic();
     if (this.ctx && this.engineGain) {
       this.engineGain.gain.setTargetAtTime(this.engineVolume * 0.14 * this.engineBoost, this.ctx.currentTime, 0.12);
     }
@@ -209,6 +262,7 @@ export class AudioManager {
 
   stopEngine() {
     this.running = false;
+    this.stopMusic();
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
     for (const g of [this.engineGain, this.driftGain, this.nitroGain, this.windGain, this.brakeGain]) if (g) g.gain.setTargetAtTime(0, now, 0.08);

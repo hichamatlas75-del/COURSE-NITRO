@@ -1,7 +1,7 @@
 {
   "name": "asphalt-royal",
-  "version": "1.0.0",
-  "description": "ASPHALT ROYAL — Premium 3D Arcade Racing Game (Three.js + Rapier3D + PWA)",
+  "version": "1.5.0",
+  "description": "ASPHALT ROYAL \u2014 Premium 3D Arcade Racing Game (reinforced vehicle dynamics + Three.js + Rapier3D + PWA)",
   "type": "module",
   "scripts": {
     "dev": "python3 -m http.server 8080",

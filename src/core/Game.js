@@ -4,6 +4,7 @@
  */
 
 import { isMobileDevice } from '../config.js';
+import { EngineRuntime } from './EngineRuntime.js';
 import { AssetManager } from './AssetManager.js';
 import { SceneManager } from './SceneManager.js';
 import { CameraManager } from './CameraManager.js';
@@ -49,6 +50,10 @@ export class Game {
     this.lastRaceParams = null;
     this._lastTime = 0;
     this._rafId = null;
+    this.engine = new EngineRuntime({ fixedDelta: 1 / 60, maxFrameDelta: 0.20, maxSubSteps: 5 });
+    this._webglLost = false;
+    this._onWebglLost = () => { this._webglLost = true; this.engine.setPaused(true); };
+    this._onWebglRestored = () => { this._webglLost = false; this.engine.setPaused(false); this._lastTime = performance.now(); };
   }
 
   async init() {
@@ -85,6 +90,8 @@ export class Game {
         cameraManager: this.cameraManager
       });
 
+      window.addEventListener('asphalt:webgl-lost', this._onWebglLost);
+      window.addEventListener('asphalt:webgl-restored', this._onWebglRestored);
       this._initUI();
       this._applyMobileSettings(this.saveManager.data.settings);
       this._bindGlobalInputs();
@@ -99,6 +106,12 @@ export class Game {
 
       // Expose global handle for automated diagnostics & debugging
       window.__ASPHALT_ROYAL__ = this;
+      this.getDiagnostics = () => ({
+        runtime: this.engine.getStats(),
+        renderer: this.sceneManager.getStats(),
+        physics: { ready: this.physicsWorld.ready, staticGeometry: this.physicsWorld.hasStaticGeometry, raycastsLastFrame: this.physicsWorld.raycastsThisFrame },
+        race: { screen: this.screen, state: this.raceManager.state, vehicles: this.raceManager.vehicles.length }
+      });
 
       this._lastTime = performance.now();
       this._rafId = requestAnimationFrame((t) => this._loop(t));
@@ -328,19 +341,19 @@ export class Game {
 
   _loop(now) {
     this._rafId = requestAnimationFrame((t) => this._loop(t));
-    const dt = Math.min(0.05, Math.max(0.001, (now - this._lastTime) / 1000));
-    this._lastTime = now;
+    if (this._webglLost || !this.sceneManager) return;
 
-    if (this.screen === 'MENU' || this.screen === 'GARAGE') {
-      this.garageManager.update(dt);
-    } else if (this.screen === 'RACE') {
-      const input = this.inputManager.getDriveInput();
-      const telemetry = this.raceManager.update(dt, input);
-      if (telemetry) {
-        this.raceHUD.update(telemetry);
+    this.engine.advance(now, (fixedDt) => {
+      if (this.screen === 'MENU' || this.screen === 'GARAGE') {
+        this.garageManager.update(fixedDt);
+      } else if (this.screen === 'RACE') {
+        // Read input once per simulation tick so edge-triggered actions (Perfect Nitro) are deterministic.
+        const input = this.inputManager.getDriveInput();
+        const telemetry = this.raceManager.update(fixedDt, input);
+        if (telemetry) this.raceHUD.update(telemetry);
       }
-    }
-
-    this.sceneManager.render(dt);
+    }, (renderDt) => {
+      this.sceneManager.render(renderDt);
+    });
   }
 }

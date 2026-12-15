@@ -17,6 +17,9 @@ import { RankingManager } from '../src/racing/RankingManager.js';
 import { SaveManager } from '../src/progression/SaveManager.js';
 import { resolvePath } from '../src/config.js';
 import RAPIER from '../vendor/rapier/rapier.mjs';
+import { EngineRuntime } from '../src/core/EngineRuntime.js';
+import { OpponentAI, AI_PERSONALITIES } from '../src/ai/OpponentAI.js';
+import { VehicleController, createPhysicsState, tyreGripCapacity, frictionCircleLimit, estimateYawInertia } from '../src/vehicles/VehicleController.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -37,7 +40,7 @@ async function runTest(name, fn) {
 
 console.log('\n=== ASPHALT ROYAL — AUTOMATED CLI UNIT TESTS ===\n');
 
-await runTest('Data files (cars.json & tracks.json) are valid with 5 cars and 3 tracks', () => {
+await runTest('Data files (cars.json & tracks.json) are valid with 7 cars and 3 tracks', () => {
   const cars = JSON.parse(fs.readFileSync(path.join(rootDir, 'data/cars.json'), 'utf8'));
   const tracks = JSON.parse(fs.readFileSync(path.join(rootDir, 'data/tracks.json'), 'utf8'));
   assert.equal(cars.cars.length, 7);
@@ -155,6 +158,92 @@ await runTest('Mobile Auto-Gas & Phone Tilt Sensor steering work accurately', as
   state = input.getDriveInput();
   assert.ok(state.steer < -0.4, `Expected negative right steer from right tilt, got ${state.steer}`);
   input.dispose();
+});
+
+await runTest('EngineRuntime runs deterministic fixed-step simulation and caps catch-up', () => {
+  const engine = new EngineRuntime({ fixedDelta: 1 / 60, maxFrameDelta: 0.2, maxSubSteps: 5 });
+  let updates = 0;
+  let renders = 0;
+  engine.advance(0, () => { updates++; }, () => { renders++; });
+  engine.advance(1000 / 60, () => { updates++; }, () => { renders++; });
+  assert.equal(updates, 2);
+  assert.equal(renders, 2);
+  engine.advance(5000, () => { updates++; }, () => { renders++; });
+  assert.ok(engine.getStats().droppedTimeSeconds > 0);
+  assert.ok(updates <= 7, 'catch-up must remain bounded');
+  engine.setPaused(true);
+  const before = updates;
+  engine.advance(5100, () => { updates++; }, () => { renders++; });
+  assert.equal(updates, before, 'paused runtime must not simulate');
+  engine.dispose();
+});
+
+await runTest('Vehicle tyre model enforces load sensitivity and combined-grip friction circle', () => {
+  const normal = tyreGripCapacity(3500, 1.2);
+  const overloaded = tyreGripCapacity(7000, 1.2);
+  assert.ok(normal > 0);
+  assert.ok(overloaded < 7000 * 1.2, 'load sensitivity must reduce ideal linear grip');
+  const limited = frictionCircleLimit(800, 800, 1000);
+  assert.ok(Math.hypot(limited.longitudinal, limited.lateral) <= 1000.0001);
+  assert.ok(Math.abs(estimateYawInertia(1300, 2.7, 1.6) - 1066.25) < 1);
+});
+
+await runTest('Vehicle dynamics advances on 120 Hz substeps and responds to throttle and steering', () => {
+  const fake = {
+    stats: { mass: 1300, maxSpeedMs: 58, accelForce: 12, brakeForce: 22, handling: 78 },
+    carConfig: { model: { drivetrain: 'AWD' } },
+    position: { x: 0, y: 0, z: 0 }, velocity: { x: 0, y: 0, z: 0 }, yaw: 0, steerAngle: 0,
+    nitro: new NitroSystem(100), eliminated: false, syncVisuals() {}
+  };
+  const dims = { length: 4.4, width: 1.8, frontAxleZ: 1.2, rearAxleZ: -1.2, wheelBase: 2.4, track: 1.6 };
+  const wheels = [
+    { rest: { x: -0.8, y: 0, z: 1.2 }, front: true, side: -1, radius: 0.34 },
+    { rest: { x: 0.8, y: 0, z: 1.2 }, front: true, side: 1, radius: 0.34 },
+    { rest: { x: -0.8, y: 0, z: -1.2 }, front: false, side: -1, radius: 0.34 },
+    { rest: { x: 0.8, y: 0, z: -1.2 }, front: false, side: 1, radius: 0.34 }
+  ];
+  createPhysicsState(fake, dims, wheels);
+  const controller = new VehicleController();
+  controller.setEnvironment({ groundFn: () => ({ dist: 1.66, y: 0, nx: 0, ny: 1, nz: 0, surface: 1 }) });
+  for (let i = 0; i < 180; i++) controller.update(fake, { throttle: 1, brake: 0, steer: i < 90 ? 0.35 : -0.25, nitro: false, drift: false }, 1 / 60);
+  assert.ok(fake.speedKmh > 15, `expected vehicle to accelerate, got ${fake.speedKmh} km/h`);
+  assert.ok(Number.isFinite(fake.yaw) && Number.isFinite(fake.velocity.x));
+  assert.ok(Math.abs(fake.yaw) > 0.01, 'steering input must change vehicle heading');
+});
+
+
+await runTest('Opponent AI exposes distinct driver personalities and bounded racing controls', () => {
+  const samples = Array.from({ length: 120 }, (_, i) => {
+    const a = (i / 120) * Math.PI * 2;
+    const radius = 90;
+    return {
+      point: { x: Math.cos(a) * radius, y: 0, z: Math.sin(a) * radius },
+      right: { x: Math.cos(a), z: Math.sin(a) },
+      tangent: { x: -Math.sin(a), z: Math.cos(a) },
+      curvature: 1 / radius
+    };
+  });
+  const track = {
+    samples, length: Math.PI * 2 * 90, roadHalf: 9,
+    projectPoint: () => ({ index: 0, t: 0, lateralOffset: 0 }),
+    getSampleAt: () => samples[1]
+  };
+  const makeVehicle = (id, x = 0, z = 0) => ({
+    id, position: { x, y: 0, z }, velocity: { x: 0, y: 0, z: 28 }, yaw: 0,
+    yawRate: 0, stats: { handling: 75, maxSpeedMs: 60 }, dims: { a: 1.3, b: 1.4 },
+    nitro: { activeLevel: 'NONE', getNormalized: () => 0.8 },
+    totalProgress: 0.1, eliminated: false, finished: false, isAirborne: false,
+    setPose(px, py, pz, yaw) { this.position = { x: px, y: py, z: pz }; this.yaw = yaw; }
+  });
+  const aiVehicle = makeVehicle('ai-1');
+  const ai = new OpponentAI(aiVehicle, 'HARD', -2, { index: 0 });
+  const controls = ai.computeInput(track, [aiVehicle], makeVehicle('player', 100, 100), 1 / 60);
+  assert.ok(controls.throttle >= 0 && controls.throttle <= 1);
+  assert.ok(controls.brake >= 0 && controls.brake <= 1);
+  assert.ok(controls.steer >= -1 && controls.steer <= 1);
+  assert.equal(typeof controls.nitroJustPressed, 'boolean');
+  assert.equal(AI_PERSONALITIES.length >= 5, true);
+  assert.equal(ai.personality.name, 'ATTACKER');
 });
 
 await runTest('PWA manifest.json, sw.js & relative paths are valid for GitHub Pages', () => {

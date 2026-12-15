@@ -49,6 +49,11 @@ export class SettingsUI {
           </div>
 
           <div class="settings-group">
+            <label>MUSIC / AMBIANCE (${Math.round((s.musicVolume ?? 0.22) * 100)}%)</label>
+            <input type="range" min="0" max="0.6" step="0.02" value="${s.musicVolume ?? 0.22}" id="set-music-vol" />
+          </div>
+
+          <div class="settings-group">
             <label>SFX VOLUME (${Math.round(s.sfxVolume * 100)}%)</label>
             <input type="range" min="0" max="1" step="0.05" value="${s.sfxVolume}" id="set-sfx-vol" />
           </div>
@@ -167,6 +172,7 @@ export class SettingsUI {
     bindSlider('#set-master-vol', 'masterVolume');
     bindSlider('#set-engine-vol', 'engineVolume');
     bindSlider('#set-sfx-vol', 'sfxVolume');
+    bindSlider('#set-music-vol', 'musicVolume');
 
     const mm = this.rootEl.querySelector('#set-minimap');
     mm.addEventListener('change', () => {

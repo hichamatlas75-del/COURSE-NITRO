@@ -3,7 +3,7 @@
  * Uses relative paths so it works cleanly on GitHub Pages subpaths.
  */
 
-const CACHE_NAME = 'asphalt-royal-v2.0.2';
+const CACHE_NAME = 'asphalt-royal-v2.0.5';
 
 const CORE_ASSETS = [
   './',
@@ -21,6 +21,7 @@ const CORE_ASSETS = [
   './src/core/AssetManager.js',
   './src/core/CameraManager.js',
   './src/core/Game.js',
+  './src/core/EngineRuntime.js',
   './src/core/InputManager.js',
   './src/core/SceneManager.js',
   './src/effects/DriftEffects.js',

@@ -28,7 +28,28 @@ const NITRO_THRUST = { NORMAL: 3.5, PERFECT: 5.5, ULTIMATE: 8.5 };
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
-const tyreCurve = (alpha) => Math.sin(1.5 * Math.atan(11 * alpha)); // peak ≈ 0.15 rad, 0.7 at large slip
+const tyreCurve = (alpha) => Math.sin(1.5 * Math.atan(11 * alpha)); // smooth arcade Pacejka approximation
+
+/** Load-sensitive tyre capacity. Tyres gain less grip per extra newton as load rises. */
+export function tyreGripCapacity(normalLoad, friction, referenceLoad = 3500) {
+  if (!(normalLoad > 0) || !(friction > 0)) return 0;
+  const loadFactor = clamp((normalLoad / referenceLoad) ** -0.08, 0.82, 1.08);
+  return normalLoad * friction * loadFactor;
+}
+
+/** Combined longitudinal/lateral tyre-force limit (friction circle). */
+export function frictionCircleLimit(longitudinal, lateral, capacity) {
+  if (!(capacity > 0)) return { longitudinal: 0, lateral: 0 };
+  const magnitude = Math.hypot(longitudinal, lateral);
+  if (magnitude <= capacity) return { longitudinal, lateral };
+  const scale = capacity / magnitude;
+  return { longitudinal: longitudinal * scale, lateral: lateral * scale };
+}
+
+/** Approximate yaw inertia of a rectangular vehicle footprint around its centre of mass. */
+export function estimateYawInertia(mass, wheelBase, trackWidth) {
+  return Math.max(1, mass * (wheelBase * wheelBase + trackWidth * trackWidth) / 12);
+}
 
 /** Builds the physics state for a vehicle from its rig dims + wheel rest positions. */
 export function createPhysicsState(vehicle, dims, wheels) {
@@ -70,7 +91,7 @@ export function resetDynamics(v) {
   v.pitch = 0; v.roll = 0;
   v.yawRate = 0; v.pitchRate = 0; v.rollRate = 0;
   v.gear = 0; v.rpm = IDLE_RPM; v.shiftTimer = 0; v.lastShift = null;
-  v.handbrake = false; v._driftMode = false; v._driftDir = 0; v.wheelspin = 0; v.tyreSlip = 0;
+  v.handbrake = false; v.absActive = false; v.tractionControlActive = false; v._driftMode = false; v._driftDir = 0; v.wheelspin = 0; v.tyreSlip = 0;
   v._acc = 0; v._driftHold = 0; v._wasGrounded = true; v._landImpact = 0;
   v.isAirborne = false; v.airTime = 0; v.activeStunt = null;
   if (v.wheelState) for (const w of v.wheelState) { w.s = w.sPrev = v.susp.sStatic; w.contact = false; w.load = 0; w.omega = 0; }
@@ -280,8 +301,12 @@ export class VehicleController {
     if (grounded) {
       const gripAvg = gripSum / contacts;
       const mu = (1.25 + handling * 0.45) * gripAvg;
-      const muF = mu;
-      const muR = mu * (v._driftHold > 0 ? 0.55 : v._driftMode ? 0.78 : 1.0);
+      // Mild load sensitivity prevents unrealistic grip gains during weight transfer.
+      const frontShare = clamp(D.b / D.wheelBase, 0.42, 0.62);
+      const rearShareLoad = 1 - frontShare;
+      const muF = mu * clamp((Ff / Math.max(1, m * g * frontShare)) ** -0.08, 0.88, 1.06);
+      const rearDriftGrip = v._driftHold > 0 ? 0.55 : v._driftMode ? 0.78 : 1.0;
+      const muR = mu * rearDriftGrip * clamp((Fr / Math.max(1, m * g * rearShareLoad)) ** -0.08, 0.88, 1.06);
       const uSafe = Math.max(absU, 4);
       const a = D.a, b = D.b;
       const dirSign = u >= -0.5 ? 1 : -1;
@@ -310,32 +335,38 @@ export class VehicleController {
       const rearShare = awd ? 0.6 : 1.0;
       const driveR = drive * rearShare;
       const driveF = drive - driveR;
-      // Traction limit → wheelspin
-      // Traction control outside drift mode: keep ≥ 75 % of rear lateral grip available (no power-oversteer spins)
-      const tc = v._driftMode || v._driftHold > 0 ? 1 : 0.66;
-      const maxR = muR * Fr * tc, maxF = muF * Ff;
-      const spinR = Math.abs(driveR) > maxR ? (Math.abs(driveR) - maxR) / (Math.abs(driveR) + 1) : 0;
-      const FxR = clamp(driveR, -maxR, maxR);
-      const FxF = clamp(driveF, -maxF, maxF);
-      v.wheelspin = spinR;
+      // Per-axle friction circles: braking and acceleration consume the same tyre grip
+      // as cornering. This avoids the old behaviour where a car could brake at full force
+      // while retaining 100% lateral grip.
+      const capF = tyreGripCapacity(Ff, muF);
+      const capR = tyreGripCapacity(Fr, muR);
+      const tc = v._driftMode || v._driftHold > 0 ? 1 : 0.78;
+      const rawSpin = Math.abs(driveR) > capR * tc ? (Math.abs(driveR) - capR * tc) / (Math.abs(driveR) + 1) : 0;
+      v.wheelspin = clamp(rawSpin, 0, 1);
 
-      let brakeF = 0;
-      if (v.isBraking) brakeF = -Math.min(m * st.brakeForce * 0.42 * brakeIn, mu * Fz * 0.95);
-      if (v._driftHold > 0) brakeF -= m * 2.5; // handbrake scrub
+      // Front-biased service brakes; handbrake acts primarily on the rear axle.
+      const brakeDemand = v.isBraking ? m * st.brakeForce * brakeIn : 0;
+      const handbrakeDemand = v._driftHold > 0 ? m * 2.5 : 0;
       const engineBrake = throttleEff < 0.05 && u > 0.5 ? -m * (0.8 + 0.25 * GEAR_PULL[v.gear] * 3) : 0;
       const drag = -Math.sign(u) * (m * 0.15 + m * 0.00021 * u * u);
 
-      // Friction circle on the rear axle: drive eats lateral grip (power oversteer)
-      const fxRearTotal = FxR + brakeF * 0.4;
-      const capR = muR * Fr;
-      const latCapR = Math.sqrt(Math.max(0, capR * capR - fxRearTotal * fxRearTotal));
-      Fyr = clamp(Fyr, -latCapR, latCapR);
+      const rawFxF = driveF - brakeDemand * 0.64;
+      const rawFxR = driveR - brakeDemand * 0.36 - handbrakeDemand + engineBrake * 0.35 + drag * 0.5;
+      const frontCombined = frictionCircleLimit(rawFxF, Fyf, capF);
+      const rearCombined = frictionCircleLimit(rawFxR, Fyr, capR);
+      const FxF = frontCombined.longitudinal;
+      const FxR = rearCombined.longitudinal;
+      Fyf = frontCombined.lateral;
+      Fyr = rearCombined.lateral;
 
-      const Fx = FxR + FxF * Math.cos(delta) + brakeF + engineBrake + drag;
+      // ABS-style modulation: preserve steering authority under hard braking.
+      v.absActive = brakeDemand > 0 && Math.abs(rawFxF) + Math.abs(rawFxR) > (capF + capR) * 0.82;
+      v.tractionControlActive = rawSpin > 0.025 && !v._driftMode && v._driftHold <= 0;
+      const Fx = FxR + FxF * Math.cos(delta) + engineBrake * 0.65 + drag * 0.5;
       const cd = Math.cos(delta), sd = Math.sin(delta);
       let du = (Fx - Fyf * sd) / m + wl * r;
       let dw = (Fyf * cd + Fyr + FxF * sd) / m - u * r;
-      const Iz = m * a * b * 1.05;
+      const Iz = estimateYawInertia(m, D.wheelBase, D.track) * 1.12;
       let dr = (a * Fyf * cd - b * Fyr) / Iz;
 
       // Arcade assists ------------------------------------------------
@@ -378,7 +409,7 @@ export class VehicleController {
 
       v.driftAngle = beta;
       v.isDrifting = v._driftMode && Math.abs(beta) > 0.12 && u > 12;
-      v.tyreSlip = clamp(Math.abs(alphaR) * 3 + spinR, 0, 1);
+      v.tyreSlip = clamp(Math.abs(alphaR) * 3 + v.wheelspin, 0, 1);
 
       // Slope gravity (tangential part)
       const inv = 1 / contacts;
@@ -389,7 +420,7 @@ export class VehicleController {
 
       // Wheel angular speed (visual + audio)
       for (const w of v.wheelState) {
-        const target = (w.front ? u : u * (1 + spinR * 2.5)) / w.radius;
+        const target = (w.front ? u : u * (1 + v.wheelspin * 2.5)) / w.radius;
         w.omega = !w.front && v._driftHold > 0 && v.handbrake ? w.omega * 0.85 : target;
       }
     } else {

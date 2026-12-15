@@ -99,6 +99,8 @@ export class Vehicle {
     this.driftDistance = 0;
     this.totalStuntScore = 0;
     this.isBraking = false;
+    this.absActive = false;
+    this.tractionControlActive = false;
     this.throttle = 0;
 
     // Race progress state
@@ -136,6 +138,12 @@ export class Vehicle {
     this.rig.root.add(this.flames);
     this._popTimer = 0;
     this._flameStrength = 0;
+
+    // Visual-only chassis response: spring bounce and damped collision reaction.
+    this._visual = { bounce: 0, bounceVelocity: 0, impactPitch: 0, impactRoll: 0, pitchVelocity: 0, rollVelocity: 0, impactTimer: 0, damage: 0, damageFlash: 0 };
+    this._bodyBaseY = this.rig.body?.position.y || 0;
+    this._bodyBaseRotX = this.rig.body?.rotation.x || 0;
+    this._bodyBaseRotZ = this.rig.body?.rotation.z || 0;
   }
 
   get dimsInfo() {
@@ -202,9 +210,60 @@ export class Vehicle {
     return { label, points };
   }
 
+  /** Trigger a damped visual chassis reaction after a physical impact. */
+  triggerImpact(point, intensity = 0.5) {
+    const dx = (point?.x ?? this.position.x) - this.position.x;
+    const dz = (point?.z ?? this.position.z) - this.position.z;
+    const localX = dx * Math.cos(this.yaw) - dz * Math.sin(this.yaw);
+    const strength = THREE.MathUtils.clamp(intensity, 0, 1);
+    this._visual.impactRoll += THREE.MathUtils.clamp(-Math.sign(localX || 1) * strength * 0.22, -0.28, 0.28);
+    this._visual.impactPitch += THREE.MathUtils.clamp(strength * 0.16, 0, 0.2);
+    this._visual.bounceVelocity += strength * 1.8;
+    this._visual.impactTimer = Math.max(this._visual.impactTimer, 0.16 + strength * 0.2);
+    // Progressive cosmetic wear: stronger impacts darken the paint slightly and keep the damage visible.
+    this._visual.damage = THREE.MathUtils.clamp(this._visual.damage + strength * 0.12, 0, 0.72);
+    this._visual.damageFlash = Math.max(this._visual.damageFlash, strength);
+  }
+
   syncVisuals(dt) {
     this.root.position.copy(this.position);
     this.root.rotation.set(-(this.pitch || 0), this.yaw, this.roll || 0);
+
+    // Chassis reacts to suspension compression, acceleration and impacts independently
+    // from the physics pose, giving the body a subtle sprung-mass feel.
+    const vis = this._visual;
+    const safeDt = Math.min(Math.max(dt || 0, 0), 0.05);
+    const avgTravel = this.wheelState?.length
+      ? this.wheelState.reduce((sum, wheel) => sum + (this.susp.sStatic - wheel.s), 0) / this.wheelState.length
+      : 0;
+    const speedFactor = Math.min(1, Math.abs(this.speedMs || 0) / 55);
+    const targetBounce = THREE.MathUtils.clamp(avgTravel * 0.12, -0.035, 0.055);
+    vis.bounceVelocity += (targetBounce - vis.bounce) * safeDt * 34;
+    vis.bounceVelocity *= Math.exp(-safeDt * 8.5);
+    vis.bounce += vis.bounceVelocity * safeDt;
+    vis.impactTimer = Math.max(0, vis.impactTimer - safeDt);
+    vis.damageFlash = Math.max(0, vis.damageFlash - safeDt * 3.8);
+    const impactDamping = Math.exp(-safeDt * 9);
+    vis.pitchVelocity += (-vis.impactPitch * 42) * safeDt;
+    vis.rollVelocity += (-vis.impactRoll * 42) * safeDt;
+    vis.pitchVelocity *= impactDamping; vis.rollVelocity *= impactDamping;
+    vis.impactPitch += vis.pitchVelocity * safeDt;
+    vis.impactRoll += vis.rollVelocity * safeDt;
+    if (this.rig.body) {
+      this.rig.body.position.y = this._bodyBaseY + vis.bounce;
+      this.rig.body.rotation.x = this._bodyBaseRotX + vis.impactPitch + (this.isBraking ? 0.012 * speedFactor : -this.throttle * 0.008 * speedFactor);
+      this.rig.body.rotation.z = this._bodyBaseRotZ + vis.impactRoll - (this.steerAngle || 0) * speedFactor * 0.012;
+    }
+
+    // Progressive paint scuff tint + brief impact flash (cosmetic only; no gameplay stat changes).
+    if (!this._paintBaseColors) this._paintBaseColors = this.rig.paintMaterials.map((m) => m.color.clone());
+    this.rig.paintMaterials.forEach((m, i) => {
+      if (this._paintBaseColors[i]) {
+        const worn = this._paintBaseColors[i].clone().lerp(new THREE.Color(0x343434), vis.damage * 0.42);
+        if (vis.damageFlash > 0.02) worn.lerp(new THREE.Color(0xff6a32), vis.damageFlash * 0.16);
+        m.color.copy(worn);
+      }
+    });
 
     // Wheels: suspension travel, steering, spin
     const S = this.susp;

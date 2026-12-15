@@ -135,7 +135,7 @@ export class RaceManager {
       this.vehicles.push(aiVehicle);
 
       const lanePref = (i - 1) * 4.5;
-      this.aiControllers.push(new OpponentAI(aiVehicle, this.difficulty, lanePref));
+      this.aiControllers.push(new OpponentAI(aiVehicle, this.difficulty, lanePref, { index: i }));
     }
 
     for (const v of this.vehicles) {
@@ -279,6 +279,8 @@ export class RaceManager {
       // Resolve vehicle-to-vehicle collisions
       this.collisionManager.resolveVehicleCollisions(this.vehicles, ({ a, b, intensity, point }) => {
         this.particleManager.spawnCollisionSparks(point, 10);
+        a.triggerImpact?.(point, intensity);
+        b.triggerImpact?.(point, intensity);
         if (a.isPlayer || b.isPlayer) {
           this.audioManager.playCollision(intensity);
           this.cameraManager.addShake(intensity * 0.6);
@@ -289,6 +291,7 @@ export class RaceManager {
       for (const v of this.vehicles) {
         this.collisionManager.resolveTrackInteractions(v, this.track, clampedDt, {
           onWallHit: ({ vehicle, intensity, point }) => {
+            vehicle.triggerImpact?.(point, intensity);
             this.particleManager.spawnCollisionSparks(point, 7);
             if (vehicle.isPlayer) {
               this.audioManager.playCollision(intensity * 0.7);

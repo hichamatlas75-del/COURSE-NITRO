@@ -7,8 +7,41 @@
 
 import * as THREE from 'three';
 
-const CIRCLE_R = 1.02; // two circles per car (front / rear), approximates a 4.7 × 2.0 m footprint
-const CIRCLE_OFF = 1.25;
+const CONTACT_SKIN = 0.035;
+const RESTITUTION = 0.22;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+function axesFor(v) {
+  const sy = Math.sin(v.yaw), cy = Math.cos(v.yaw);
+  return [{ x: sy, z: cy }, { x: cy, z: -sy }];
+}
+
+function projectedRadius(v, axis, axes) {
+  const halfL = (v.dims?.length || 4.7) * 0.5;
+  const halfW = (v.dims?.width || 2.0) * 0.5;
+  return halfL * Math.abs(axes[0].x * axis.x + axes[0].z * axis.z)
+    + halfW * Math.abs(axes[1].x * axis.x + axes[1].z * axis.z);
+}
+
+function supportPoint(v, direction, axes) {
+  const halfL = (v.dims?.length || 4.7) * 0.5;
+  const halfW = (v.dims?.width || 2.0) * 0.5;
+  const along = (direction.x * axes[0].x + direction.z * axes[0].z) >= 0 ? halfL : -halfL;
+  const across = (direction.x * axes[1].x + direction.z * axes[1].z) >= 0 ? halfW : -halfW;
+  return {
+    x: v.position.x + axes[0].x * along + axes[1].x * across,
+    z: v.position.z + axes[0].z * along + axes[1].z * across
+  };
+}
+
+function yawInertia(v) {
+  const m = v.stats.mass;
+  const l = v.dims?.length || 4.7;
+  const w = v.dims?.width || 2.0;
+  return Math.max(1, m * (l * l + w * w) / 12);
+}
+
+function crossY(rx, rz, ix, iz) { return rz * ix - rx * iz; }
 
 export class CollisionManager {
   constructor() {
@@ -16,54 +49,81 @@ export class CollisionManager {
   }
 
   resolveVehicleCollisions(vehicles, onCollisionCallback = null) {
-    const ca = this._pts[0], cb = this._pts[1];
     for (let i = 0; i < vehicles.length; i++) {
       const a = vehicles[i];
       if (a.eliminated) continue;
       for (let j = i + 1; j < vehicles.length; j++) {
         const b = vehicles[j];
-        if (b.eliminated) continue;
-        const dxc = b.position.x - a.position.x;
-        const dzc = b.position.z - a.position.z;
-        if (dxc * dxc + dzc * dzc > 36 || Math.abs(b.position.y - a.position.y) > 2) continue;
+        if (b.eliminated || Math.abs(b.position.y - a.position.y) > 2.2) continue;
 
-        // closest pair among the 2×2 circles
-        let best = null;
-        for (const sa of [-1, 1]) {
-          ca.set(a.position.x + Math.sin(a.yaw) * CIRCLE_OFF * sa, 0, a.position.z + Math.cos(a.yaw) * CIRCLE_OFF * sa);
-          for (const sb of [-1, 1]) {
-            cb.set(b.position.x + Math.sin(b.yaw) * CIRCLE_OFF * sb, 0, b.position.z + Math.cos(b.yaw) * CIRCLE_OFF * sb);
-            const dx = cb.x - ca.x, dz = cb.z - ca.z;
-            const d2 = dx * dx + dz * dz;
-            if (d2 < 4 * CIRCLE_R * CIRCLE_R && (!best || d2 < best.d2)) best = { d2, dx, dz, sa, sb, px: (ca.x + cb.x) / 2, pz: (ca.z + cb.z) / 2 };
+        const dx = b.position.x - a.position.x;
+        const dz = b.position.z - a.position.z;
+        const broad = ((a.dims?.length || 4.7) + (b.dims?.length || 4.7)) * 0.5 + 0.5;
+        if (dx * dx + dz * dz > broad * broad) continue;
+
+        // 2D oriented-box SAT: test both local axes from both vehicles.
+        const axesA = axesFor(a), axesB = axesFor(b);
+        let minOverlap = Infinity, nx = 0, nz = 0, separated = false;
+        for (const axis of [...axesA, ...axesB]) {
+          const distance = Math.abs(dx * axis.x + dz * axis.z);
+          const overlap = projectedRadius(a, axis, axesA) + projectedRadius(b, axis, axesB) - distance;
+          if (overlap <= CONTACT_SKIN) { separated = true; break; }
+          if (overlap < minOverlap) {
+            minOverlap = overlap;
+            const sign = dx * axis.x + dz * axis.z >= 0 ? 1 : -1;
+            nx = axis.x * sign;
+            nz = axis.z * sign;
           }
         }
-        if (!best) continue;
+        if (separated || !Number.isFinite(minOverlap)) continue;
 
-        const dist = Math.max(1e-3, Math.sqrt(best.d2));
-        const nx = best.dx / dist, nz = best.dz / dist;
         const ma = a.stats.mass, mb = b.stats.mass;
-        const wa = mb / (ma + mb), wb = ma / (ma + mb);
-        const overlap = 2 * CIRCLE_R - dist;
-        a.position.x -= nx * overlap * wa; a.position.z -= nz * overlap * wa;
-        b.position.x += nx * overlap * wb; b.position.z += nz * overlap * wb;
+        const invA = 1 / ma, invB = 1 / mb;
+        const totalInv = invA + invB;
+        const correction = Math.max(0, minOverlap - CONTACT_SKIN) * 0.72;
+        a.position.x -= nx * correction * (invA / totalInv);
+        a.position.z -= nz * correction * (invA / totalInv);
+        b.position.x += nx * correction * (invB / totalInv);
+        b.position.z += nz * correction * (invB / totalInv);
 
-        const rv = (b.velocity.x - a.velocity.x) * nx + (b.velocity.z - a.velocity.z) * nz;
-        if (rv < 0) {
-          const e = 0.35;
-          const jImp = (-(1 + e) * rv) / (1 / ma + 1 / mb);
-          a.velocity.x -= (nx * jImp) / ma; a.velocity.z -= (nz * jImp) / ma;
-          b.velocity.x += (nx * jImp) / mb; b.velocity.z += (nz * jImp) / mb;
-          // off-centre hits induce yaw (side-swipes / PIT)
-          const armA = best.sa * CIRCLE_OFF, armB = best.sb * CIRCLE_OFF;
-          const crossA = Math.sin(a.yaw) * nz - Math.cos(a.yaw) * nx;
-          const crossB = Math.sin(b.yaw) * nz - Math.cos(b.yaw) * nx;
-          a.yawRate = (a.yawRate || 0) + (armA * crossA * jImp) / (ma * 3.2);
-          b.yawRate = (b.yawRate || 0) - (armB * crossB * jImp) / (mb * 3.2);
-          const intensity = Math.min(1, Math.abs(rv) / 20 + 0.15);
-          if (onCollisionCallback && Math.abs(rv) > 1.5) {
-            onCollisionCallback({ a, b, intensity, point: new THREE.Vector3(best.px, Math.max(a.position.y, b.position.y) + 0.7, best.pz) });
-          }
+        const pa = supportPoint(a, { x: nx, z: nz }, axesA);
+        const pb = supportPoint(b, { x: -nx, z: -nz }, axesB);
+        const cx = (pa.x + pb.x) * 0.5;
+        const cz = (pa.z + pb.z) * 0.5;
+        const rax = cx - a.position.x, raz = cz - a.position.z;
+        const rbx = cx - b.position.x, rbz = cz - b.position.z;
+        const vaX = a.velocity.x + (a.yawRate || 0) * raz;
+        const vaZ = a.velocity.z - (a.yawRate || 0) * rax;
+        const vbX = b.velocity.x + (b.yawRate || 0) * rbz;
+        const vbZ = b.velocity.z - (b.yawRate || 0) * rbx;
+        const rvX = vbX - vaX, rvZ = vbZ - vaZ;
+        const normalSpeed = rvX * nx + rvZ * nz;
+
+        let normalImpulse = 0;
+        if (normalSpeed < 0) {
+          const e = Math.abs(normalSpeed) > 8 ? RESTITUTION : 0.08;
+          const raN = crossY(rax, raz, nx, nz);
+          const rbN = crossY(rbx, rbz, nx, nz);
+          const denom = totalInv + (raN * raN) / yawInertia(a) + (rbN * rbN) / yawInertia(b);
+          normalImpulse = -(1 + e) * normalSpeed / denom;
+          const ix = nx * normalImpulse, iz = nz * normalImpulse;
+          a.velocity.x -= ix * invA; a.velocity.z -= iz * invA;
+          b.velocity.x += ix * invB; b.velocity.z += iz * invB;
+          a.yawRate = (a.yawRate || 0) - crossY(rax, raz, ix, iz) / yawInertia(a);
+          b.yawRate = (b.yawRate || 0) + crossY(rbx, rbz, ix, iz) / yawInertia(b);
+
+          // Coulomb-limited tangential impulse adds believable side-swipe friction.
+          const tx = -nz, tz = nx;
+          const tangentSpeed = rvX * tx + rvZ * tz;
+          const jtMax = normalImpulse * 0.42;
+          const jt = clamp(-tangentSpeed / totalInv, -jtMax, jtMax);
+          a.velocity.x -= tx * jt * invA; a.velocity.z -= tz * jt * invA;
+          b.velocity.x += tx * jt * invB; b.velocity.z += tz * jt * invB;
+        }
+
+        const intensity = Math.min(1, Math.abs(normalSpeed) / 22 + minOverlap * 0.08);
+        if (onCollisionCallback && Math.abs(normalSpeed) > 1.5) {
+          onCollisionCallback({ a, b, intensity, point: new THREE.Vector3(cx, Math.max(a.position.y, b.position.y) + 0.65, cz) });
         }
       }
     }

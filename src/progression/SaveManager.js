@@ -39,6 +39,7 @@ export function createDefaultSave() {
       masterVolume: 0.75,
       engineVolume: 0.7,
       sfxVolume: 0.85,
+      musicVolume: 0.22,
       showMinimap: true,
       cameraMode: 'CHASE', // CHASE | DYNAMIC | HOOD
       touchSteering: 'BUTTONS', // BUTTONS (on-screen left/right) | TILT (phone sensor)
