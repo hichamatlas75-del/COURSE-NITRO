@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ASPHALT ROYAL — Automated Test Runner</title>
+  <link rel="icon" type="image/png" href="../assets/icons/favicon-64.png" />
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #07090f; color: #f8fafc; margin: 0; padding: 24px; }
+    h1 { font-style: italic; margin: 0 0 6px; letter-spacing: 0.06em; }
+    h1 span { color: #e62429; }
+    .summary { padding: 14px 18px; border-radius: 10px; background: #141822; border: 1px solid rgba(255,255,255,0.14); margin: 16px 0; font-weight: 700; display: flex; gap: 20px; align-items: center; }
+    .summary.pass { border-color: #00d27a; }
+    .summary.fail { border-color: #e62429; }
+    .list { display: flex; flex-direction: column; gap: 8px; }
+    .item { padding: 10px 14px; border-radius: 8px; background: #10141e; border-left: 4px solid #64748b; display: flex; justify-content: space-between; gap: 12px; font-size: 0.92rem; }
+    .item.pass { border-left-color: #00d27a; }
+    .item.fail { border-left-color: #e62429; background: rgba(230,36,41,0.12); }
+    .badge { font-weight: 800; font-size: 0.78rem; letter-spacing: 0.08em; }
+    .pass .badge { color: #00d27a; }
+    .fail .badge { color: #ff5c60; }
+    .detail { color: #94a3b8; font-size: 0.8rem; margin-top: 3px; }
+    canvas#test-canvas { width: 160px; height: 90px; border: 1px solid rgba(255,255,255,0.15); border-radius: 6px; display: block; margin-top: 12px; }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "../vendor/three/three.module.js",
+        "three/addons/": "../vendor/three/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <h1>ASPHALT <span>ROYAL</span> — TEST RUNNER</h1>
+  <div id="summary" class="summary">Running test suite...</div>
+  <div id="results" class="list"></div>
+  <canvas id="test-canvas"></canvas>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { resolvePath } from '../src/config.js';
+    import { AssetManager } from '../src/core/AssetManager.js';
+    import { SceneManager } from '../src/core/SceneManager.js';
+    import { InputManager } from '../src/core/InputManager.js';
+    import { PhysicsWorld } from '../src/physics/PhysicsWorld.js';
+    import { CollisionManager } from '../src/physics/CollisionManager.js';
+    import { Vehicle } from '../src/vehicles/Vehicle.js';
+    import { VehicleController } from '../src/vehicles/VehicleController.js';
+    import { NitroSystem } from '../src/vehicles/NitroSystem.js';
+    import { CheckpointManager } from '../src/racing/CheckpointManager.js';
+    import { LapManager } from '../src/racing/LapManager.js';
+    import { RankingManager } from '../src/racing/RankingManager.js';
+    import { TrackManager } from '../src/tracks/TrackManager.js';
+    import { OpponentAI } from '../src/ai/OpponentAI.js';
+    import { SaveManager } from '../src/progression/SaveManager.js';
+
+    const resultsEl = document.getElementById('results');
+    const summaryEl = document.getElementById('summary');
+    const tests = [];
+    const results = [];
+
+    function test(name, fn) {
+      tests.push({ name, fn });
+    }
+
+    function assert(cond, msg) {
+      if (!cond) throw new Error(msg || 'Assertion failed');
+    }
+
+    let sceneManager, physicsWorld, assetManager, track, playerCar, aiCar;
+    const controller = new VehicleController();
+    const collisionManager = new CollisionManager();
+
+    test('1. Chargement du moteur 3D (Three.js + SceneManager)', async () => {
+      const canvas = document.getElementById('test-canvas');
+      sceneManager = new SceneManager(canvas, 'LOW');
+      assert(sceneManager.renderer instanceof THREE.WebGLRenderer, 'WebGLRenderer missing');
+      sceneManager.render();
+    });
+
+    test('2. Chargement des données et modèles (cars.json, tracks.json, Supercar 3D)', async () => {
+      assetManager = new AssetManager();
+      const { carsData, tracksData } = await assetManager.loadGameData();
+      assert(carsData.cars.length === 5, `Expected 5 cars, got ${carsData.cars.length}`);
+      assert(tracksData.tracks.length === 3, `Expected 3 tracks, got ${tracksData.tracks.length}`);
+      playerCar = new Vehicle({ id: 'p1', carConfig: carsData.cars[0], isPlayer: true });
+      assert(playerCar.chassisGroup.children.length > 8, 'Supercar mesh should be detailed, not a single cube');
+    });
+
+    test('3. Initialisation physique Rapier3D', async () => {
+      physicsWorld = new PhysicsWorld();
+      const ok = await physicsWorld.init();
+      assert(ok && physicsWorld.ready && physicsWorld.world, 'Rapier3D failed to initialize');
+      const rb = physicsWorld.createVehicleBody({ x: 0, y: 1, z: 0, mass: 1300 });
+      assert(rb && rb.body, 'Rapier3D dynamic body creation failed');
+      physicsWorld.step(0.016);
+    });
+
+    test('4. Contrôles clavier & tactiles (InputManager)', async () => {
+      const input = new InputManager();
+      input.keys.add('KeyW');
+      input.keys.add('KeyA');
+      let state = input.getDriveInput();
+      assert(state.throttle === 1 && state.steer === 1, 'Keyboard input failed');
+      input.keys.clear();
+      input.setTouchInput('accelerate', true);
+      input.setTouchInput('right', true);
+      input.setTouchInput('nitro', true);
+      state = input.getDriveInput();
+      assert(state.throttle === 1 && state.steer === -1 && state.nitro && state.nitroJustPressed, 'Touch input failed');
+      input.dispose();
+    });
+
+    test('5. Accélération, Freinage et Direction', async () => {
+      playerCar.setPose(0, 0.55, 0, 0);
+      for (let i = 0; i < 40; i++) {
+        controller.update(playerCar, { throttle: 1, brake: 0, steer: 0, nitro: false, nitroJustPressed: false, drift: false }, 0.016);
+      }
+      const speedAfterAccel = playerCar.speedKmh;
+      assert(speedAfterAccel > 60, `Expected acceleration > 60 km/h, got ${speedAfterAccel}`);
+
+      const yawBefore = playerCar.yaw;
+      for (let i = 0; i < 15; i++) {
+        controller.update(playerCar, { throttle: 1, brake: 0, steer: 1, nitro: false, nitroJustPressed: false, drift: false }, 0.016);
+      }
+      assert(playerCar.yaw > yawBefore + 0.1, 'Steering did not turn vehicle');
+
+      for (let i = 0; i < 35; i++) {
+        controller.update(playerCar, { throttle: 0, brake: 1, steer: 0, nitro: false, nitroJustPressed: false, drift: false }, 0.016);
+      }
+      assert(playerCar.speedKmh < speedAfterAccel, 'Braking did not reduce speed');
+    });
+
+    test('6. Nitro Normal, Perfect Nitro et Ultimate Nitro', async () => {
+      const nitro = new NitroSystem(100);
+      nitro.charge = 50;
+      let res = nitro.update(0.016, { pressed: true, justPressed: true });
+      assert(res.activeLevel === 'NORMAL' && res.perfectWindowActive, 'Normal nitro failed to open perfect window');
+      res = nitro.update(0.05, { pressed: true, justPressed: true });
+      assert(res.activeLevel === 'PERFECT', 'Perfect nitro timing trigger failed');
+
+      nitro.reset(1.0);
+      res = nitro.update(0.016, { pressed: true, justPressed: true });
+      assert(res.activeLevel === 'ULTIMATE' && res.speedMultiplier > 1.35, 'Ultimate nitro failed');
+    });
+
+    test('7. Drift (dérapage + remplissage Nitro)', async () => {
+      playerCar.setPose(0, 0.55, 0, 0);
+      playerCar.velocity.set(0, 0, 45);
+      playerCar.nitro.charge = 20;
+      for (let i = 0; i < 25; i++) {
+        controller.update(playerCar, { throttle: 1, brake: 0, steer: 1, nitro: false, nitroJustPressed: false, drift: true }, 0.016);
+      }
+      assert(playerCar.isDrifting, 'Vehicle did not enter drift state');
+      assert(playerCar.nitro.charge > 25, 'Drift did not recharge Nitro');
+    });
+
+    test('8. Circuits 3D, Sauts sur rampes et Cascades', async () => {
+      const trackMgr = new TrackManager(assetManager);
+      track = trackMgr.loadTrack('tokyo-night', sceneManager);
+      assert(track.ramps.length >= 4, 'Expected at least 4 stunt ramps');
+      const ramp = track.ramps[0];
+      playerCar.setPose(ramp.position.x + ramp.forward.x * (ramp.length * 0.35), ramp.position.y + 1.5, ramp.position.z + ramp.forward.z * (ramp.length * 0.35), Math.atan2(ramp.forward.x, ramp.forward.z));
+      playerCar.velocity.copy(ramp.forward).multiplyScalar(55);
+      playerCar.speedKmh = 198;
+      let launched = false;
+      collisionManager.resolveTrackInteractions(playerCar, track, 0.016, {
+        onRampLaunch: () => { launched = true; }
+      });
+      assert(launched && playerCar.isAirborne && playerCar.verticalVelocity > 8, 'Ramp jump launch failed');
+    });
+
+    test('9. Collisions (Voiture-Voiture et Barrières)', async () => {
+      aiCar = new Vehicle({ id: 'ai-test', carConfig: assetManager.carsData.cars[1], isPlayer: false });
+      playerCar.setPose(0, 0.55, 0, 0);
+      aiCar.setPose(1.0, 0.55, 0, 0);
+      playerCar.velocity.set(12, 0, 0);
+      aiCar.velocity.set(-12, 0, 0);
+      let collided = false;
+      collisionManager.resolveVehicleCollisions([playerCar, aiCar], () => { collided = true; });
+      assert(collided, 'Vehicle-to-vehicle collision not detected');
+    });
+
+    test('10. Checkpoints, Chronomètre et Classement', async () => {
+      const cp = new CheckpointManager(12);
+      const lap = new LapManager(2);
+      const rank = new RankingManager();
+      cp.registerVehicle(playerCar);
+      cp.registerVehicle(aiCar);
+      lap.registerVehicle(playerCar);
+      lap.registerVehicle(aiCar);
+
+      for (let i = 0; i < 12; i++) {
+        playerCar.trackProgress = i / 12;
+        cp.updateVehicle(playerCar);
+      }
+      playerCar.trackProgress = 0.02;
+      const crossed = cp.updateVehicle(playerCar);
+      assert(crossed, 'Valid lap crossing not detected');
+      const lapRes = lap.onLapCrossed(playerCar, 31200);
+      assert(lapRes.currentLap === 2 && lapRes.lapTimeMs === 31200, 'Lap timing failed');
+
+      aiCar.totalProgress = 0.5;
+      const table = rank.computeRankings([aiCar, playerCar]);
+      assert(table[0].id === 'p1', 'Ranking order incorrect');
+    });
+
+    test('11. Adversaires IA (navigation + virages)', async () => {
+      const pose = track.getStartGridPose(0);
+      aiCar.setPose(pose.x, pose.y, pose.z, pose.yaw);
+      aiCar.trackProgress = track.projectPoint(aiCar.position).t;
+      const ai = new OpponentAI(aiCar, 'NORMAL', 0);
+      const input = ai.computeInput(track, [playerCar, aiCar], playerCar, 0.016);
+      assert(input.throttle > 0 && Number.isFinite(input.steer), 'AI failed to compute valid drive inputs');
+    });
+
+    test('12. Sauvegarde et Rechargement LocalStorage', async () => {
+      const memStore = new Map();
+      const mockStorage = {
+        getItem: (k) => memStore.has(k) ? memStore.get(k) : null,
+        setItem: (k, v) => memStore.set(k, String(v))
+      };
+      const sm1 = new SaveManager(mockStorage);
+      sm1.addCredits(2500);
+      sm1.setCarColor('falcon-gt', '#00b4ff');
+      const sm2 = new SaveManager(mockStorage);
+      assert(sm2.getCredits() === 7500, 'Saved credits did not reload');
+      assert(sm2.getCarCustomization('falcon-gt').color === '#00b4ff', 'Saved car paint did not reload');
+    });
+
+    test('13. Configuration PWA (manifest.json + sw.js)', async () => {
+      const mRes = await fetch('../manifest.json');
+      assert(mRes.ok, 'manifest.json unreachable');
+      const manifest = await mRes.json();
+      assert(manifest.display === 'standalone' && manifest.icons.length >= 2, 'manifest.json invalid');
+      const swRes = await fetch('../sw.js');
+      assert(swRes.ok, 'sw.js unreachable');
+    });
+
+    test('14. Compatibilité Chemins Relatifs GitHub Pages', async () => {
+      const resolved = resolvePath('data/cars.json');
+      assert(resolved.endsWith('/data/cars.json') || resolved.includes('data/cars.json'), `Bad resolved path: ${resolved}`);
+      assert(!resolved.startsWith('http://localhost/data/') || location.pathname === '/', 'Relative path broke subpath assumption');
+    });
+
+    let passed = 0;
+    let failed = 0;
+    for (const t of tests) {
+      const row = document.createElement('div');
+      row.className = 'item';
+      try {
+        await t.fn();
+        passed++;
+        row.classList.add('pass');
+        row.innerHTML = `<div><div>${t.name}</div></div><span class="badge">PASS</span>`;
+        results.push({ name: t.name, status: 'PASS' });
+      } catch (err) {
+        failed++;
+        row.classList.add('fail');
+        row.innerHTML = `<div><div>${t.name}</div><div class="detail">${err.message}</div></div><span class="badge">FAIL</span>`;
+        results.push({ name: t.name, status: 'FAIL', error: err.message });
+      }
+      resultsEl.appendChild(row);
+    }
+
+    summaryEl.className = `summary ${failed === 0 ? 'pass' : 'fail'}`;
+    summaryEl.textContent = `TESTS COMPLETED: ${passed} PASSED / ${failed} FAILED (TOTAL: ${tests.length})`;
+    window.__TEST_RESULTS__ = { passed, failed, total: tests.length, results };
+  </script>
+</body>
+</html>

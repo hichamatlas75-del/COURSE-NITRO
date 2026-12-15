@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#07090f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="ASPHALT ROYAL — Premium 3D Arcade Racing Game powered by Three.js & Rapier3D" />
+  <title>ASPHALT ROYAL — Rule The Road</title>
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./assets/icons/favicon-64.png" />
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.png" />
+
+  <link rel="stylesheet" href="./styles/main.css" />
+  <link rel="stylesheet" href="./styles/menu.css" />
+  <link rel="stylesheet" href="./styles/garage.css" />
+  <link rel="stylesheet" href="./styles/hud.css" />
+
+  <!-- Relative importmap for 100% GitHub Pages subpath & offline PWA compatibility -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas" aria-label="Asphalt Royal 3D Canvas"></canvas>
+
+  <!-- Loading Screen -->
+  <div id="loading-screen" class="loading-screen">
+    <div class="loading-logo">ASPHALT <span>ROYAL</span></div>
+    <div class="loading-sub">RULE THE ROAD</div>
+    <div class="loading-bar"><div class="loading-bar-inner"></div></div>
+    <p id="loading-status" class="loading-status">BOOTING 3D ENGINE...</p>
+  </div>
+
+  <!-- UI Layers -->
+  <div id="ui-menu" class="ui-layer hidden"></div>
+  <div id="ui-garage" class="ui-layer hidden"></div>
+  <div id="ui-hud" class="ui-layer hidden"></div>
+  <div id="ui-mobile-controls" class="ui-layer hidden"></div>
+  <div id="ui-settings" class="ui-layer hidden"></div>
+
+  <!-- PWA New Version Banner -->
+  <div id="pwa-update-banner" class="pwa-banner hidden">
+    <span>New version of ASPHALT ROYAL is ready!</span>
+    <button id="pwa-reload-btn">UPDATE NOW</button>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

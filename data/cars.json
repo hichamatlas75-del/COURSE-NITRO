@@ -1,0 +1,155 @@
+{
+  "version": "1.0.0",
+  "cars": [
+    {
+      "id": "falcon-gt",
+      "name": "Falcon GT",
+      "class": "S-CLASS",
+      "tagline": "Agile Twin-Turbo Street Predator",
+      "price": 0,
+      "unlockedByDefault": true,
+      "level": 1,
+      "defaultColor": "#e62429",
+      "accentColor": "#ff7a00",
+      "bodyStyle": "gt",
+      "stats": {
+        "topSpeed": 310,
+        "acceleration": 78,
+        "handling": 82,
+        "nitro": 76,
+        "braking": 80,
+        "mass": 1360
+      },
+      "upgrades": {
+        "maxLevel": 5,
+        "engineCostBase": 1200,
+        "nitroCostBase": 1000,
+        "handlingCostBase": 1100
+      },
+      "modelPath": "./assets/models/cars/falcon-gt.glb",
+      "proceduralFallback": true
+    },
+    {
+      "id": "vortex-r",
+      "name": "Vortex R",
+      "class": "A-CLASS",
+      "tagline": "Aero-Sculpted Cornering Specialist",
+      "price": 4500,
+      "unlockedByDefault": false,
+      "level": 2,
+      "defaultColor": "#00a8ff",
+      "accentColor": "#00f0ff",
+      "bodyStyle": "aero",
+      "stats": {
+        "topSpeed": 335,
+        "acceleration": 84,
+        "handling": 90,
+        "nitro": 82,
+        "braking": 86,
+        "mass": 1280
+      },
+      "upgrades": {
+        "maxLevel": 5,
+        "engineCostBase": 1800,
+        "nitroCostBase": 1500,
+        "handlingCostBase": 1600
+      },
+      "modelPath": "./assets/models/cars/vortex-r.glb",
+      "proceduralFallback": true
+    },
+    {
+      "id": "phantom-x",
+      "name": "Phantom X",
+      "class": "S-CLASS",
+      "tagline": "Stealth Carbon-Fiber Interceptor",
+      "price": 11000,
+      "unlockedByDefault": false,
+      "level": 3,
+      "defaultColor": "#2b2f3a",
+      "accentColor": "#ff3b30",
+      "bodyStyle": "stealth",
+      "stats": {
+        "topSpeed": 362,
+        "acceleration": 89,
+        "handling": 85,
+        "nitro": 88,
+        "braking": 84,
+        "mass": 1310
+      },
+      "upgrades": {
+        "maxLevel": 5,
+        "engineCostBase": 2500,
+        "nitroCostBase": 2200,
+        "handlingCostBase": 2300
+      },
+      "modelPath": "./assets/models/cars/phantom-x.glb",
+      "proceduralFallback": true
+    },
+    {
+      "id": "thunder-rs",
+      "name": "Thunder RS",
+      "class": "S+ CLASS",
+      "tagline": "V10 Brute Force Track Weapon",
+      "price": 22000,
+      "unlockedByDefault": false,
+      "level": 4,
+      "defaultColor": "#ff6b00",
+      "accentColor": "#ffd000",
+      "bodyStyle": "muscle-hyper",
+      "stats": {
+        "topSpeed": 388,
+        "acceleration": 93,
+        "handling": 87,
+        "nitro": 92,
+        "braking": 89,
+        "mass": 1410
+      },
+      "upgrades": {
+        "maxLevel": 5,
+        "engineCostBase": 3400,
+        "nitroCostBase": 3000,
+        "handlingCostBase": 3100
+      },
+      "modelPath": "./assets/models/cars/thunder-rs.glb",
+      "proceduralFallback": true
+    },
+    {
+      "id": "royal-hyper-gt",
+      "name": "Royal Hyper GT",
+      "class": "ROYAL CLASS",
+      "tagline": "Apex Crown Hypercar — Engineered to Rule",
+      "price": 40000,
+      "unlockedByDefault": false,
+      "level": 5,
+      "defaultColor": "#d4af37",
+      "accentColor": "#ff2a2a",
+      "bodyStyle": "hyper",
+      "stats": {
+        "topSpeed": 425,
+        "acceleration": 98,
+        "handling": 95,
+        "nitro": 98,
+        "braking": 96,
+        "mass": 1220
+      },
+      "upgrades": {
+        "maxLevel": 5,
+        "engineCostBase": 5000,
+        "nitroCostBase": 4500,
+        "handlingCostBase": 4600
+      },
+      "modelPath": "./assets/models/cars/royal-hyper-gt.glb",
+      "proceduralFallback": true
+    }
+  ],
+  "paintPalette": [
+    { "name": "Racing Crimson", "hex": "#e62429" },
+    { "name": "Nitro Orange", "hex": "#ff6b00" },
+    { "name": "Royal Gold", "hex": "#d4af37" },
+    { "name": "Stealth Carbon", "hex": "#20242c" },
+    { "name": "Arctic Pearl", "hex": "#eef3f8" },
+    { "name": "Tokyo Cyan", "hex": "#00b4ff" },
+    { "name": "Venom Emerald", "hex": "#00d27a" },
+    { "name": "Plasma Violet", "hex": "#7b2cff" }
+  ]
+}

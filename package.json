@@ -1,0 +1,19 @@
+{
+  "name": "asphalt-royal",
+  "version": "1.0.0",
+  "description": "ASPHALT ROYAL — Premium 3D Arcade Racing Game (Three.js + Rapier3D + PWA)",
+  "type": "module",
+  "scripts": {
+    "dev": "python3 -m http.server 8080",
+    "test": "node tests/run-unit-tests.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hichamatlas75-del/COURSE-NITRO.git"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "three": "^0.187.0"
+  }
+}

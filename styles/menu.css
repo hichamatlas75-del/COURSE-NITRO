@@ -1,0 +1,390 @@
+/* ASPHALT ROYAL — Main Menu, Quick Race, Career & Collection Styling */
+
+.menu-shell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(14px, 2.5vw, 28px);
+  background: linear-gradient(90deg, rgba(7, 9, 15, 0.86) 0%, rgba(7, 9, 15, 0.25) 48%, rgba(7, 9, 15, 0.7) 100%);
+}
+
+.menu-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+.brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.brand-badge {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--racing-red), var(--nitro-orange));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 1.45rem;
+  box-shadow: 0 6px 24px rgba(230, 36, 41, 0.5);
+}
+
+.brand-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: clamp(1.5rem, 3.2vw, 2.3rem);
+  letter-spacing: 0.08em;
+  line-height: 1;
+}
+
+.brand-title span {
+  color: var(--racing-red);
+}
+
+.brand-subtitle {
+  margin: 3px 0 0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.34em;
+  color: var(--nitro-orange);
+}
+
+.profile-pills {
+  display: flex;
+  gap: 10px;
+}
+
+.menu-body {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  flex: 1;
+  min-height: 0;
+  margin: 14px 0;
+}
+
+.menu-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: min(290px, 42vw);
+  pointer-events: auto;
+}
+
+.nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  border-radius: 8px;
+  background: rgba(16, 20, 30, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-left: 4px solid transparent;
+  text-align: left;
+  backdrop-filter: blur(10px);
+}
+
+.nav-btn:hover, .nav-btn.active {
+  background: rgba(26, 32, 48, 0.92);
+  border-left-color: var(--nitro-orange);
+  transform: translateX(6px);
+}
+
+.nav-btn-primary {
+  background: linear-gradient(135deg, rgba(230, 36, 41, 0.92), rgba(255, 107, 0, 0.88));
+  border-left-color: #fff;
+  box-shadow: 0 8px 26px rgba(230, 36, 41, 0.38);
+}
+
+.nav-btn-primary:hover {
+  background: linear-gradient(135deg, #f32d32, #ff7a14);
+}
+
+.nav-num {
+  font-size: 0.72rem;
+  font-weight: 800;
+  opacity: 0.65;
+  font-family: monospace;
+}
+
+.nav-text {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 1.05rem;
+  letter-spacing: 0.08em;
+  flex: 1;
+}
+
+.nav-meta {
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.75);
+  font-weight: 700;
+}
+
+.menu-stage-right {
+  flex: 1;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-end;
+  height: 100%;
+  min-width: 0;
+}
+
+.showcase-callout {
+  pointer-events: auto;
+  text-align: right;
+  max-width: 380px;
+  padding: 20px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(12, 16, 26, 0.45), rgba(12, 16, 26, 0.85));
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.showcase-callout h2 {
+  margin: 8px 0 4px;
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 1.85rem;
+  letter-spacing: 0.06em;
+}
+
+.showcase-callout p {
+  margin: 0 0 14px;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.callout-meta {
+  display: flex;
+  justify-content: flex-end;
+  gap: 14px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-bottom: 18px;
+}
+
+.callout-meta strong {
+  color: var(--text-bright);
+}
+
+/* Subpanels */
+.subpanel {
+  pointer-events: auto;
+  width: min(520px, 100%);
+  max-height: 74vh;
+  overflow-y: auto;
+  padding: 20px;
+}
+
+.subpanel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.subpanel-header h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-style: italic;
+  letter-spacing: 0.08em;
+}
+
+.subpanel-section {
+  margin-bottom: 16px;
+}
+
+.subpanel-section h3 {
+  margin: 0 0 8px;
+  font-size: 0.74rem;
+  letter-spacing: 0.16em;
+  color: var(--text-muted);
+}
+
+.track-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 8px;
+}
+
+.track-card {
+  text-align: left;
+  padding: 12px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.track-card.selected {
+  background: rgba(230, 36, 41, 0.22);
+  border-color: var(--nitro-orange);
+}
+
+.track-card-title {
+  font-weight: 800;
+  font-size: 0.86rem;
+  letter-spacing: 0.05em;
+}
+
+.track-card-sub {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  margin: 4px 0 8px;
+}
+
+.track-card-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.68rem;
+  color: var(--royal-gold);
+  font-weight: 700;
+}
+
+.mode-desc {
+  margin: 8px 0 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+/* Career & Collection Cards */
+.career-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.career-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.career-card.completed {
+  border-color: rgba(0, 210, 122, 0.55);
+}
+
+.career-season {
+  font-size: 0.65rem;
+  letter-spacing: 0.14em;
+  color: var(--nitro-orange);
+  font-weight: 700;
+}
+
+.career-title {
+  font-weight: 800;
+  font-size: 0.95rem;
+  margin: 3px 0;
+}
+
+.career-meta {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.reward-tag {
+  color: var(--royal-gold);
+  font-weight: 700;
+}
+
+.badge-done {
+  background: #00d27a;
+  color: #05130c;
+  font-size: 0.65rem;
+  padding: 2px 6px;
+  border-radius: 4px;
+  margin-left: 6px;
+}
+
+.btn-race-ev {
+  background: linear-gradient(135deg, var(--racing-red), var(--nitro-orange));
+  padding: 9px 16px;
+  border-radius: 6px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.collection-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.collection-card {
+  padding: 14px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+}
+
+.collection-card.selected {
+  border-color: var(--nitro-orange);
+  background: rgba(255, 107, 0, 0.15);
+}
+
+.col-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.col-status {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--royal-gold);
+}
+
+.col-name {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 1.15rem;
+  margin: 8px 0 6px;
+}
+
+.col-stats {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.menu-footer {
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  color: rgba(255, 255, 255, 0.55);
+  text-align: center;
+}
+
+@media (max-width: 780px) {
+  .menu-body {
+    flex-direction: column;
+    align-items: stretch;
+    overflow-y: auto;
+  }
+  .menu-nav {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .menu-footer {
+    display: none;
+  }
+}

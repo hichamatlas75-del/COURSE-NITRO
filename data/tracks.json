@@ -1,0 +1,131 @@
+{
+  "version": "1.0.0",
+  "tracks": [
+    {
+      "id": "tokyo-night",
+      "name": "TOKYO NIGHT",
+      "subtitle": "Neon Expressway — Wet Asphalt",
+      "location": "Tokyo, Japan",
+      "difficulty": "NORMAL",
+      "laps": 3,
+      "lengthKm": 3.4,
+      "unlockCost": 0,
+      "unlockedByDefault": true,
+      "theme": {
+        "skyTop": "#060814",
+        "skyBottom": "#1b0b2e",
+        "fogColor": "#0c1026",
+        "fogDensity": 0.0022,
+        "accent": "#ff2a6d",
+        "secondaryAccent": "#05d9e8",
+        "roadRoughness": 0.28,
+        "roadMetalness": 0.35
+      },
+      "rewardBase": 1800,
+      "parTime": 95
+    },
+    {
+      "id": "dubai-highway",
+      "name": "DUBAI HIGHWAY",
+      "subtitle": "Futuristic Skyline — High-Speed Tunnels",
+      "location": "Dubai, UAE",
+      "difficulty": "NORMAL",
+      "laps": 3,
+      "lengthKm": 4.1,
+      "unlockCost": 3500,
+      "unlockedByDefault": true,
+      "theme": {
+        "skyTop": "#13294b",
+        "skyBottom": "#ff8c42",
+        "fogColor": "#d99259",
+        "fogDensity": 0.0014,
+        "accent": "#ffaa00",
+        "secondaryAccent": "#00e5ff",
+        "roadRoughness": 0.58,
+        "roadMetalness": 0.14
+      },
+      "rewardBase": 2400,
+      "parTime": 105
+    },
+    {
+      "id": "nevada-desert",
+      "name": "NEVADA DESERT",
+      "subtitle": "Red Rock Canyon — Extreme Stunt Ramps",
+      "location": "Nevada, USA",
+      "difficulty": "HARD",
+      "laps": 3,
+      "lengthKm": 3.8,
+      "unlockCost": 6000,
+      "unlockedByDefault": true,
+      "theme": {
+        "skyTop": "#1b3a5c",
+        "skyBottom": "#e87a3d",
+        "fogColor": "#c97445",
+        "fogDensity": 0.0016,
+        "accent": "#ff4d00",
+        "secondaryAccent": "#ffd166",
+        "roadRoughness": 0.72,
+        "roadMetalness": 0.08
+      },
+      "rewardBase": 3000,
+      "parTime": 100
+    }
+  ],
+  "careerEvents": [
+    {
+      "id": "career-1",
+      "season": "SEASON 1 — STREET ROYALTY",
+      "title": "Shibuya Midnight Sprint",
+      "trackId": "tokyo-night",
+      "mode": "QUICK_RACE",
+      "difficulty": "EASY",
+      "laps": 2,
+      "rewardCredits": 2200,
+      "rewardXp": 350
+    },
+    {
+      "id": "career-2",
+      "season": "SEASON 1 — STREET ROYALTY",
+      "title": "Mirage Highway Elimination",
+      "trackId": "dubai-highway",
+      "mode": "ELIMINATION",
+      "difficulty": "NORMAL",
+      "laps": 3,
+      "rewardCredits": 3200,
+      "rewardXp": 500
+    },
+    {
+      "id": "career-3",
+      "season": "SEASON 1 — STREET ROYALTY",
+      "title": "Red Canyon Airborne Showdown",
+      "trackId": "nevada-desert",
+      "mode": "STUNT_RACE",
+      "difficulty": "NORMAL",
+      "laps": 2,
+      "rewardCredits": 4000,
+      "rewardXp": 650
+    },
+    {
+      "id": "career-4",
+      "season": "SEASON 2 — APEX CHAMPIONSHIP",
+      "title": "Tokyo Time Trial",
+      "trackId": "tokyo-night",
+      "mode": "TIME_ATTACK",
+      "difficulty": "HARD",
+      "laps": 2,
+      "rewardCredits": 5000,
+      "rewardXp": 800
+    },
+    {
+      "id": "career-5",
+      "season": "SEASON 2 — APEX CHAMPIONSHIP",
+      "title": "Royal Grand Prix — Dubai",
+      "trackId": "dubai-highway",
+      "mode": "QUICK_RACE",
+      "difficulty": "HARD",
+      "laps": 3,
+      "rewardCredits": 7500,
+      "rewardXp": 1200
+    }
+  ]
+}
