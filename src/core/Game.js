@@ -114,7 +114,7 @@ export class Game {
 
   _applyMobileSettings(settings) {
     const mobile = isMobileDevice();
-    const steeringMode = settings.touchSteering || 'TILT';
+    const steeringMode = settings.touchSteering || 'BUTTONS';
     // tilt mode has no gas button, so it must always accelerate on its own
     const autoGas = mobile ? (steeringMode === 'TILT' || settings.autoGas !== false) : Boolean(settings.autoGas);
     const tiltEnabled = mobile && steeringMode === 'TILT';

@@ -2,7 +2,7 @@
  * ASPHALT ROYAL — Global Configuration & GitHub Pages Path Resolver
  */
 
-export const APP_VERSION = '2.0.1';
+export const APP_VERSION = '2.0.2';
 export const SAVE_STORAGE_KEY = 'asphalt_royal_save_v1';
 
 export const GAME_MODES = {
