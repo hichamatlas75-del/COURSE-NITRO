@@ -132,6 +132,31 @@ await runTest('Rapier3D vendored WASM physics initializes and steps cleanly', as
   world.free();
 });
 
+await runTest('Mobile Auto-Gas & Phone Tilt Sensor steering work accurately', async () => {
+  const { InputManager } = await import('../src/core/InputManager.js');
+  const input = new InputManager();
+  input.configureMobile({ autoGas: true, tiltEnabled: true, tiltSensitivity: 1.0 });
+
+  // Auto-gas accelerates without pressing W/gas, and stops when braking
+  let state = input.getDriveInput();
+  assert.equal(state.throttle, 1);
+  input.setTouchInput('brake', true);
+  state = input.getDriveInput();
+  assert.equal(state.throttle, 0);
+  assert.equal(state.brake, 1);
+  input.setTouchInput('brake', false);
+
+  // Tilt left (negative gamma in portrait -> positive steer) & tilt right (positive gamma -> negative steer)
+  for (let i = 0; i < 10; i++) input._handleDeviceOrientation({ beta: 0, gamma: -18 });
+  state = input.getDriveInput();
+  assert.ok(state.steer > 0.4, `Expected positive left steer from left tilt, got ${state.steer}`);
+
+  for (let i = 0; i < 15; i++) input._handleDeviceOrientation({ beta: 0, gamma: 18 });
+  state = input.getDriveInput();
+  assert.ok(state.steer < -0.4, `Expected negative right steer from right tilt, got ${state.steer}`);
+  input.dispose();
+});
+
 await runTest('PWA manifest.json, sw.js & relative paths are valid for GitHub Pages', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(rootDir, 'manifest.json'), 'utf8'));
   assert.equal(manifest.display, 'standalone');

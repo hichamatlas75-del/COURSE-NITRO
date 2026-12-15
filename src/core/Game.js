@@ -3,6 +3,7 @@
  * Bootstraps Three.js, Rapier3D, Assets, SaveManager, AudioManager, Garage, RaceManager & UI screens.
  */
 
+import { isMobileDevice } from '../config.js';
 import { AssetManager } from './AssetManager.js';
 import { SceneManager } from './SceneManager.js';
 import { CameraManager } from './CameraManager.js';
@@ -80,6 +81,7 @@ export class Game {
       });
 
       this._initUI();
+      this._applyMobileSettings(this.saveManager.data.settings);
       this._bindGlobalInputs();
 
       // Enter Main Menu 3D Showroom
@@ -103,6 +105,56 @@ export class Game {
 
   _setLoading(text) {
     if (this.loadingStatus) this.loadingStatus.textContent = text;
+  }
+
+  _applyMobileSettings(settings) {
+    const mobile = isMobileDevice();
+    const steeringMode = settings.touchSteering || 'TILT';
+    const autoGas = mobile ? (settings.autoGas !== false) : Boolean(settings.autoGas);
+    const tiltEnabled = mobile && steeringMode === 'TILT';
+
+    this.inputManager.configureMobile({
+      autoGas,
+      tiltEnabled,
+      tiltSensitivity: settings.tiltSensitivity ?? 1.0
+    });
+
+    if (this.mobileControls) {
+      this.mobileControls.configure({ steeringMode, autoGas });
+    }
+  }
+
+  enterFullscreen() {
+    const el = document.documentElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+    if (req && !document.fullscreenElement && !document.webkitFullscreenElement) {
+      try {
+        const p = req.call(el);
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch {
+        // ignore fullscreen restriction
+      }
+    }
+    // Lock landscape on mobile browsers that support Screen Orientation API
+    if (isMobileDevice() && screen.orientation && typeof screen.orientation.lock === 'function') {
+      screen.orientation.lock('landscape').catch(() => {});
+    }
+  }
+
+  toggleFullscreen() {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) {
+        try {
+          const p = exit.call(document);
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch {
+          // ignore
+        }
+      }
+    } else {
+      this.enterFullscreen();
+    }
   }
 
   _initUI() {
@@ -138,6 +190,7 @@ export class Game {
       callbacks: {
         onTogglePause: () => this.togglePause(),
         onToggleCamera: () => this.toggleCameraMode(),
+        onToggleFullscreen: () => this.toggleFullscreen(),
         onRestart: () => this.restartRace(),
         onQuit: () => this.openMainMenu(),
         onGoGarage: () => this.openGarage()
@@ -146,7 +199,8 @@ export class Game {
 
     this.mobileControls = new MobileControls(
       document.getElementById('ui-mobile-controls'),
-      this.inputManager
+      this.inputManager,
+      { onRequestFullscreen: () => this.enterFullscreen() }
     );
 
     this.settingsUI = new SettingsUI(document.getElementById('ui-settings'), {
@@ -157,6 +211,7 @@ export class Game {
           this.sceneManager.applyQuality(settings.quality);
           this.audioManager.setVolumes(settings);
           this.raceHUD.setMinimapVisible(settings.showMinimap);
+          this._applyMobileSettings(settings);
           if (this.screen === 'MENU') this.mainMenu.render();
         },
         onClose: () => {
@@ -186,9 +241,12 @@ export class Game {
       if (this.screen === 'RACE') this.toggleCameraMode();
     });
 
-    // Unlock Web Audio on first user gesture
+    // Unlock Web Audio (and enter fullscreen on mobile) on first user gesture
     const unlockAudio = () => {
       this.audioManager.init();
+      if (isMobileDevice()) {
+        this.enterFullscreen();
+      }
       window.removeEventListener('pointerdown', unlockAudio);
       window.removeEventListener('keydown', unlockAudio);
     };
@@ -221,6 +279,19 @@ export class Game {
     this.mainMenu.hide();
     this.garageUI.hide();
     this.settingsUI.hide();
+
+    // Mobile fullscreen + orientation sensor permission on direct user tap
+    if (isMobileDevice()) {
+      this.enterFullscreen();
+      if ((this.saveManager.data.settings.touchSteering || 'TILT') === 'TILT') {
+        this.inputManager.requestTiltPermission().then(() => {
+          this.inputManager.calibrateTilt();
+          this.mobileControls.show();
+        });
+      }
+    }
+
+    this._applyMobileSettings(this.saveManager.data.settings);
     this.raceHUD.setMinimapVisible(this.saveManager.data.settings.showMinimap);
     this.raceHUD.show();
     this.mobileControls.show();

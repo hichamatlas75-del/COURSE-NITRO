@@ -3,11 +3,12 @@
  * Versioned, fault-tolerant persistence for credits, XP, cars, upgrades, records & settings.
  */
 
-import { SAVE_STORAGE_KEY, getDefaultQuality } from '../config.js';
+import { SAVE_STORAGE_KEY, getDefaultQuality, isMobileDevice } from '../config.js';
 
 export const SAVE_SCHEMA_VERSION = 1;
 
 export function createDefaultSave() {
+  const mobile = isMobileDevice();
   return {
     schemaVersion: SAVE_SCHEMA_VERSION,
     updatedAt: Date.now(),
@@ -39,7 +40,9 @@ export function createDefaultSave() {
       sfxVolume: 0.85,
       showMinimap: true,
       cameraMode: 'CHASE', // CHASE | DYNAMIC | HOOD
-      touchSteering: 'BUTTONS'
+      touchSteering: 'TILT', // TILT (phone sensor) | BUTTONS
+      autoGas: mobile,
+      tiltSensitivity: 1.0
     }
   };
 }

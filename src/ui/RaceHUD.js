@@ -48,6 +48,7 @@ export class RaceHUD {
           <div class="hud-right-top">
             <canvas id="hud-minimap" width="136" height="136"></canvas>
             <div class="hud-top-actions">
+              <button id="hud-fs-btn" class="hud-icon-btn" title="Plein écran">⛶</button>
               <button id="hud-cam-btn" class="hud-icon-btn" title="Switch Camera (C)">CAM</button>
               <button id="hud-pause-btn" class="hud-icon-btn" title="Pause (ESC)">❚❚</button>
             </div>
@@ -129,6 +130,10 @@ export class RaceHUD {
 
     this.minimapCtx = this.els.minimap.getContext('2d');
 
+    this.rootEl.querySelector('#hud-fs-btn').addEventListener('click', () => {
+      this.audio.playClick();
+      if (this.callbacks.onToggleFullscreen) this.callbacks.onToggleFullscreen();
+    });
     this.rootEl.querySelector('#hud-pause-btn').addEventListener('click', () => {
       this.audio.playClick();
       this.callbacks.onTogglePause();

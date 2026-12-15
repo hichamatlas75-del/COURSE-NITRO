@@ -66,6 +66,24 @@ export class SettingsUI {
             </div>
           </div>
 
+          <div class="settings-group">
+            <label>DIRECTION MOBILE (CAPTEUR)</label>
+            <div class="chip-row">
+              <button class="chip ${s.touchSteering !== 'BUTTONS' ? 'selected' : ''}" data-steer="TILT">CAPTEUR (TILT)</button>
+              <button class="chip ${s.touchSteering === 'BUTTONS' ? 'selected' : ''}" data-steer="BUTTONS">BOUTONS</button>
+            </div>
+          </div>
+
+          <div class="settings-group settings-toggle-row">
+            <label>GAZ AUTOMATIQUE (MOBILE)</label>
+            <input type="checkbox" id="set-autogas" ${s.autoGas !== false ? 'checked' : ''} />
+          </div>
+
+          <div class="settings-group">
+            <label>SENSIBILITÉ CAPTEUR (${Math.round((s.tiltSensitivity ?? 1.0) * 100)}%)</label>
+            <input type="range" min="0.5" max="1.8" step="0.1" value="${s.tiltSensitivity ?? 1.0}" id="set-tilt-sens" />
+          </div>
+
           <div class="modal-actions">
             <button class="btn-danger" data-set-action="reset-save">RESET PROGRESS</button>
             <button class="cta-start-racing" data-set-action="close">SAVE & CLOSE</button>
@@ -111,6 +129,30 @@ export class SettingsUI {
         this.callbacks.onSettingsChanged(updated);
         this.render();
       });
+    });
+
+    this.rootEl.querySelectorAll('[data-steer]').forEach((b) => {
+      b.addEventListener('click', () => {
+        this.audio.playClick();
+        const touchSteering = b.getAttribute('data-steer');
+        const updated = this.saveManager.updateSettings({ touchSteering });
+        this.callbacks.onSettingsChanged(updated);
+        this.render();
+      });
+    });
+
+    const autoGasEl = this.rootEl.querySelector('#set-autogas');
+    autoGasEl.addEventListener('change', () => {
+      const updated = this.saveManager.updateSettings({ autoGas: autoGasEl.checked });
+      this.callbacks.onSettingsChanged(updated);
+    });
+
+    const tiltSensEl = this.rootEl.querySelector('#set-tilt-sens');
+    tiltSensEl.addEventListener('input', () => {
+      const val = parseFloat(tiltSensEl.value);
+      const updated = this.saveManager.updateSettings({ tiltSensitivity: val });
+      this.callbacks.onSettingsChanged(updated);
+      tiltSensEl.previousElementSibling.textContent = `SENSIBILITÉ CAPTEUR (${Math.round(val * 100)}%)`;
     });
 
     const bindSlider = (id, key) => {
